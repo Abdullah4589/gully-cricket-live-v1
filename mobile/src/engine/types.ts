@@ -24,6 +24,8 @@ export interface Team {
   id: string;
   name: string;
   players: Player[];
+  captain_id?: string;
+  wicket_keeper_id?: string;
 }
 
 export interface Rules {

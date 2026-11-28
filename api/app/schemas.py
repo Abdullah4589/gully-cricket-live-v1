@@ -21,7 +21,18 @@ class PlayerInput(_Strict):
 class TeamInput(_Strict):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=80)
-    players: list[PlayerInput] = Field(min_length=2, max_length=25)
+    players: list[PlayerInput] = Field(min_length=2, max_length=11)
+    captain_id: str | None = Field(default=None, min_length=1, max_length=80)
+    wicket_keeper_id: str | None = Field(default=None, min_length=1, max_length=80)
+
+    @model_validator(mode="after")
+    def validate_roles(self) -> TeamInput:
+        ids = {player.id for player in self.players}
+        if self.captain_id is not None and self.captain_id not in ids:
+            raise ValueError("captain_id must belong to team players")
+        if self.wicket_keeper_id is not None and self.wicket_keeper_id not in ids:
+            raise ValueError("wicket_keeper_id must belong to team players")
+        return self
 
 
 class RulesInput(_Strict):

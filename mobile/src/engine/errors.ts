@@ -9,6 +9,7 @@ export const ERROR_CODES = [
   "crease_mismatch",
   "opening_bowler_required",
   "same_bowler_consecutive_overs",
+  "bowler_over_limit",
   "wide_with_bat_runs",
   "bye_with_bat_runs",
   "leg_bye_with_bat_runs",
