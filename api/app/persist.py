@@ -56,6 +56,20 @@ async def load_by_slug(session: AsyncSession, slug: str) -> LoadedMatch | None:
     return await _hydrate(session, match)
 
 
+async def load_snapshot_by_slug(session: AsyncSession, slug: str) -> dict[str, Any] | None:
+    state = await session.scalar(
+        select(MatchSnapshot.state_json)
+        .join(Match, Match.id == MatchSnapshot.match_id)
+        .where(Match.public_slug == slug)
+    )
+    if state is not None:
+        return dict(state)
+    loaded = await load_by_slug(session, slug)
+    if loaded is None:
+        return None
+    return loaded.engine.state()
+
+
 async def _hydrate(session: AsyncSession, match: Match) -> LoadedMatch:
     teams = (
         await session.scalars(

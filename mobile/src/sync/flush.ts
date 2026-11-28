@@ -132,6 +132,13 @@ async function getShowsVoided(fetchImpl: FetchLike, matchPath: string, token: st
   if (!response.ok) {
     return false;
   }
+  const header = response.headers?.get?.("x-voided-client-uuids");
+  if (header) {
+    const ids = header.split(",").map((item) => item.trim());
+    if (ids.includes(clientUuid)) {
+      return true;
+    }
+  }
   return jsonShowsVoided(await readJson(response), clientUuid);
 }
 

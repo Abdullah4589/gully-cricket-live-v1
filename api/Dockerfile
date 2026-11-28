@@ -16,7 +16,10 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
 COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh \
+    && useradd --system --uid 10001 --no-create-home appuser \
+    && chown -R appuser:appuser /app
 
+USER appuser
 EXPOSE 8000
 ENTRYPOINT ["/docker-entrypoint.sh"]

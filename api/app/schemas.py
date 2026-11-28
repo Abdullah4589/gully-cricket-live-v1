@@ -14,52 +14,52 @@ class _Strict(BaseModel):
 
 
 class PlayerInput(_Strict):
-    id: str = Field(min_length=1)
-    name: str = Field(min_length=1)
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80)
 
 
 class TeamInput(_Strict):
-    id: str = Field(min_length=1)
-    name: str = Field(min_length=1)
-    players: list[PlayerInput] = Field(min_length=2)
+    id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=80)
+    players: list[PlayerInput] = Field(min_length=2, max_length=25)
 
 
 class RulesInput(_Strict):
-    wide_runs: int = Field(default=1, ge=1)
-    no_ball_runs: int = Field(default=1, ge=1)
+    wide_runs: int = Field(default=1, ge=1, le=10)
+    no_ball_runs: int = Field(default=1, ge=1, le=10)
     last_man_stands: bool = True
 
 
 class CreateMatchRequest(_Strict):
-    overs: int = Field(ge=1)
+    overs: int = Field(ge=1, le=100)
     rules: RulesInput = Field(default_factory=RulesInput)
     teams: list[TeamInput] = Field(min_length=2, max_length=2)
-    toss_winner_team_id: str = Field(min_length=1)
+    toss_winner_team_id: str = Field(min_length=1, max_length=80)
     toss_decision: Literal["bat", "bowl"]
 
 
 class InningsStartIn(_Strict):
     innings_number: Literal[1, 2]
-    batting_team_id: str = Field(min_length=1)
-    bowling_team_id: str = Field(min_length=1)
-    striker_id: str = Field(min_length=1)
-    non_striker_id: str = Field(min_length=1)
-    opening_bowler_id: str = Field(min_length=1)
+    batting_team_id: str = Field(min_length=1, max_length=80)
+    bowling_team_id: str = Field(min_length=1, max_length=80)
+    striker_id: str = Field(min_length=1, max_length=80)
+    non_striker_id: str = Field(min_length=1, max_length=80)
+    opening_bowler_id: str = Field(min_length=1, max_length=80)
 
 
 class BallEventIn(_Strict):
     client_uuid: str = Field(pattern=_UUID)
     seq: int = Field(ge=1)
     innings_number: Literal[1, 2]
-    striker_id: str = Field(min_length=1)
-    non_striker_id: Annotated[str, Field(min_length=1)] | None
-    bowler_id: str = Field(min_length=1)
+    striker_id: str = Field(min_length=1, max_length=80)
+    non_striker_id: Annotated[str, Field(min_length=1, max_length=80)] | None
+    bowler_id: str = Field(min_length=1, max_length=80)
     runs_bat: int = Field(ge=0, le=6)
     extra_type: Literal["wide", "no_ball", "bye", "leg_bye"] | None
-    extra_runs: int = Field(ge=0)
+    extra_runs: int = Field(ge=0, le=100)
     wicket_type: Literal["bowled", "caught", "run_out", "stumped", "lbw", "hit_wicket"] | None
-    dismissed_id: Annotated[str, Field(min_length=1)] | None
-    fielder_id: Annotated[str, Field(min_length=1)] | None
+    dismissed_id: Annotated[str, Field(min_length=1, max_length=80)] | None
+    fielder_id: Annotated[str, Field(min_length=1, max_length=80)] | None
     over_index: Annotated[int, Field(ge=0)] | None = None
     ball_in_over: Annotated[int, Field(ge=1, le=6)] | None = None
 
@@ -74,4 +74,4 @@ class BallEventIn(_Strict):
 
 
 class EventBatch(_Strict):
-    events: list[BallEventIn] = Field(min_length=1)
+    events: list[BallEventIn] = Field(min_length=1, max_length=200)

@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS matches (
   public_slug TEXT,
   scorer_token TEXT,
   setup_json TEXT NOT NULL,
+  summary_title TEXT,
+  summary_score TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -103,24 +105,56 @@ export function initDb(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
     databasePromise = SQLite.openDatabaseAsync("gully.db").then(async (db) => {
       await db.execAsync(SCHEMA);
+      await ensureSummaryColumns(db);
       return db;
     });
   }
   return databasePromise;
 }
 
+async function ensureSummaryColumns(db: SQLite.SQLiteDatabase): Promise<void> {
+  const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(matches)`);
+  const names = new Set(columns.map((col) => col.name));
+  if (!names.has("summary_title")) {
+    await db.execAsync(`ALTER TABLE matches ADD COLUMN summary_title TEXT`);
+  }
+  if (!names.has("summary_score")) {
+    await db.execAsync(`ALTER TABLE matches ADD COLUMN summary_score TEXT`);
+  }
+}
+
 export async function listMatchSummaries(): Promise<MatchSummary[]> {
   const db = await initDb();
-  const rows = await db.getAllAsync<{ local_id: string; updated_at: number }>(
-    `SELECT local_id, updated_at FROM matches ORDER BY updated_at DESC`,
-  );
+  const rows = await db.getAllAsync<{
+    local_id: string;
+    updated_at: number;
+    summary_title: string | null;
+    summary_score: string | null;
+  }>(`SELECT local_id, updated_at, summary_title, summary_score FROM matches ORDER BY updated_at DESC`);
   const summaries: MatchSummary[] = [];
   for (const row of rows) {
+    if (row.summary_title !== null && row.summary_score !== null) {
+      summaries.push({
+        localId: row.local_id,
+        title: row.summary_title,
+        score: row.summary_score,
+        updatedAt: row.updated_at,
+      });
+      continue;
+    }
     const loaded = await readLoaded(db, row.local_id);
+    const title = summaryTitle(loaded.state);
+    const score = summaryScore(loaded.state);
+    await db.runAsync(
+      `UPDATE matches SET summary_title = ?, summary_score = ? WHERE local_id = ?`,
+      title,
+      score,
+      row.local_id,
+    );
     summaries.push({
       localId: row.local_id,
-      title: `${loaded.state.teams[0]?.name ?? "Side A"} vs ${loaded.state.teams[1]?.name ?? "Side B"}`,
-      score: summaryScore(loaded.state),
+      title,
+      score,
       updatedAt: row.updated_at,
     });
   }
@@ -135,15 +169,20 @@ export async function listLocalIds(): Promise<string[]> {
 
 export async function createAndStart(setup: Setup, start: InningsStart): Promise<string> {
   const doc = startInnings(createMatch(setup), start);
+  const state = deriveState(doc);
   const localId = newId();
   const now = Date.now();
   const payload = setupPayload(doc);
+  const title = summaryTitle(state);
+  const score = summaryScore(state);
   const db = await initDb();
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(
-      `INSERT INTO matches (local_id, server_id, public_slug, scorer_token, setup_json, created_at, updated_at) VALUES (?, NULL, NULL, NULL, ?, ?, ?)`,
+      `INSERT INTO matches (local_id, server_id, public_slug, scorer_token, setup_json, summary_title, summary_score, created_at, updated_at) VALUES (?, NULL, NULL, NULL, ?, ?, ?, ?, ?)`,
       localId,
       JSON.stringify(payload),
+      title,
+      score,
       now,
       now,
     );
@@ -187,6 +226,7 @@ export async function startNextInnings(localId: string, start: InningsStart): Pr
   const db = await initDb();
   const current = await readLoaded(db, localId);
   const next = startInnings(current.doc, start);
+  const state = deriveState(next);
   const now = Date.now();
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(
@@ -201,9 +241,15 @@ export async function startNextInnings(localId: string, start: InningsStart): Pr
       JSON.stringify(start),
       now,
     );
-    await txn.runAsync(`UPDATE matches SET updated_at = ? WHERE local_id = ?`, now, localId);
+    await txn.runAsync(
+      `UPDATE matches SET updated_at = ?, summary_title = ?, summary_score = ? WHERE local_id = ?`,
+      now,
+      summaryTitle(state),
+      summaryScore(state),
+      localId,
+    );
   });
-  return { localId, doc: next, state: deriveState(next), publicSlug: current.publicSlug };
+  return { localId, doc: next, state, publicSlug: current.publicSlug };
 }
 
 export async function scoreBall(localId: string, input: LegalBallInput): Promise<LoadedMatch> {
@@ -215,6 +261,7 @@ export async function scoreBall(localId: string, input: LegalBallInput): Promise
     throw new Error("missing_ball");
   }
   const event = ballEvent(stored);
+  const state = deriveState(next);
   const now = Date.now();
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(
@@ -230,9 +277,15 @@ export async function scoreBall(localId: string, input: LegalBallInput): Promise
       JSON.stringify(event),
       now,
     );
-    await txn.runAsync(`UPDATE matches SET updated_at = ? WHERE local_id = ?`, now, localId);
+    await txn.runAsync(
+      `UPDATE matches SET updated_at = ?, summary_title = ?, summary_score = ? WHERE local_id = ?`,
+      now,
+      summaryTitle(state),
+      summaryScore(state),
+      localId,
+    );
   });
-  return { localId, doc: next, state: deriveState(next), publicSlug: current.publicSlug };
+  return { localId, doc: next, state, publicSlug: current.publicSlug };
 }
 
 export async function undoBall(localId: string): Promise<LoadedMatch> {
@@ -243,6 +296,7 @@ export async function undoBall(localId: string): Promise<LoadedMatch> {
     throw new ScoringError("nothing_to_undo");
   }
   const next = undoLastBall(current.doc);
+  const state = deriveState(next);
   const now = Date.now();
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(`UPDATE balls SET voided = 1 WHERE local_id = ? AND client_uuid = ?`, localId, clientUuid);
@@ -252,9 +306,34 @@ export async function undoBall(localId: string): Promise<LoadedMatch> {
       JSON.stringify({ client_uuid: clientUuid }),
       now,
     );
-    await txn.runAsync(`UPDATE matches SET updated_at = ? WHERE local_id = ?`, now, localId);
+    await txn.runAsync(
+      `UPDATE matches SET updated_at = ?, summary_title = ?, summary_score = ? WHERE local_id = ?`,
+      now,
+      summaryTitle(state),
+      summaryScore(state),
+      localId,
+    );
   });
-  return { localId, doc: next, state: deriveState(next), publicSlug: current.publicSlug };
+  return { localId, doc: next, state, publicSlug: current.publicSlug };
+}
+
+export type ThemePreference = "device" | "light" | "dark" | "sun";
+
+export async function readThemePreference(): Promise<ThemePreference> {
+  const db = await initDb();
+  const row = await db.getFirstAsync<{ value: string }>(`SELECT value FROM settings WHERE key = 'theme_mode'`);
+  if (row?.value === "device" || row?.value === "light" || row?.value === "dark" || row?.value === "sun") {
+    return row.value;
+  }
+  return "device";
+}
+
+export async function writeThemePreference(mode: ThemePreference): Promise<void> {
+  const db = await initDb();
+  await db.runAsync(
+    `INSERT INTO settings (key, value) VALUES ('theme_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    mode,
+  );
 }
 
 export async function readDefaults(): Promise<MatchDefaults> {
@@ -370,6 +449,10 @@ function setupPayload(doc: MatchDocument): Setup {
     toss_winner_team_id: doc.tossWinnerTeamId,
     toss_decision: doc.tossDecision,
   };
+}
+
+function summaryTitle(state: MatchState): string {
+  return `${state.teams[0]?.name ?? "Side A"} vs ${state.teams[1]?.name ?? "Side B"}`;
 }
 
 function summaryScore(state: MatchState): string {

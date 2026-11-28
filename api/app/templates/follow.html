@@ -1,338 +1,598 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ state.teams[0].name }} vs {{ state.teams[1].name }} — Gully Cricket</title>
   <style>
-    :root {
-      --bg: #12241c;
-      --cream: #f4efe4;
-      --amber: #f0b429;
-      --wicket: #c4493a;
-      --line: rgba(244, 239, 228, 0.16);
-      --muted: rgba(244, 239, 228, 0.62);
+    :root, [data-theme="light"] {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --ink: #111827;
+      --muted: #526071;
+      --line: #e2e8f0;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --brand-bar: #0369a1;
+      --brand-ink: #ffffff;
+      --four: #0284c7;
+      --six: #15803d;
+      --wicket: #dc2626;
+      --extra: #d97706;
+      --result-bg: #eff6ff;
+      --result-border: #93c5fd;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1118;
+      --surface: #131c26;
+      --surface-alt: #1a2634;
+      --ink: #f1f5f9;
+      --muted: #94a3b8;
+      --line: #243242;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --brand-bar: #0f172a;
+      --brand-ink: #f8fafc;
+      --four: #38bdf8;
+      --six: #22c55e;
+      --wicket: #ef4444;
+      --extra: #f59e0b;
+      --result-bg: rgba(56, 189, 248, 0.12);
+      --result-border: rgba(56, 189, 248, 0.4);
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       background: var(--bg);
-      color: var(--cream);
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      line-height: 1.4;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.45;
+      transition: background 180ms ease, color 180ms ease;
+    }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);
+    }
+    .topbar {
+      background: var(--brand-bar);
+      color: var(--brand-ink);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0.6rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-size: 1rem;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #22c55e;
+      display: inline-block;
+    }
+    .theme-group {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .theme-btn {
+      border: 0;
+      background: transparent;
+      color: var(--brand-ink);
+      opacity: 0.8;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.3rem 0.65rem;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .theme-btn[aria-pressed="true"] {
+      background: #ffffff;
+      color: #0f172a;
+      opacity: 1;
     }
     main {
-      max-width: 920px;
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 1.25rem 1rem 3rem;
+      padding: 1rem 1rem 3rem;
     }
-    .kicker {
-      margin: 0;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      font-size: 0.75rem;
-      color: var(--amber);
-    }
-    h1 {
-      margin: 0.35rem 0 0;
-      font-size: clamp(1.6rem, 4vw, 2.4rem);
-      font-weight: 650;
-      letter-spacing: -0.03em;
-    }
-    h1 span { color: var(--muted); font-weight: 450; }
-    .meta { margin: 0.35rem 0 0; color: var(--muted); }
-    .live {
-      display: inline-block;
-      margin-left: 0.6rem;
-      color: var(--amber);
-      font-size: 0.85rem;
-    }
-    .hero {
-      margin-top: 1.4rem;
-      padding-bottom: 1rem;
-      border-bottom: 3px solid var(--amber);
-    }
-    .score {
-      margin: 0;
-      font-size: clamp(3.4rem, 12vw, 6rem);
-      line-height: 0.9;
-      font-weight: 720;
-      letter-spacing: -0.04em;
-      color: var(--amber);
-      font-variant-numeric: tabular-nums;
-    }
-    .overs {
-      margin: 0.4rem 0 0;
-      font-size: 1.35rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .rates, .summary, .result {
-      margin: 0.7rem 0 0;
-      color: var(--cream);
-    }
-    .result {
-      display: inline-block;
-      margin-top: 0.8rem;
-      padding: 0.35rem 0.7rem;
-      border: 1px solid var(--amber);
-      color: var(--amber);
-    }
-    .over-row { margin-top: 1.2rem; }
-    .over-row h2, .crease h2, .block h2, .block h3 {
-      margin: 0 0 0.45rem;
-      font-size: 0.78rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-      font-weight: 650;
-    }
-    .tokens { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .token {
-      min-width: 2.2rem;
-      padding: 0.35rem 0.5rem;
-      text-align: center;
+    .card {
+      background: var(--surface);
       border: 1px solid var(--line);
-      font-variant-numeric: tabular-nums;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 1rem;
     }
-    .token.wicket { color: var(--wicket); border-color: var(--wicket); }
-    .block { margin-top: 1.6rem; }
-    .block-head {
+    .hero { margin-bottom: 0.85rem; }
+    .hero-top {
       display: flex;
       justify-content: space-between;
-      gap: 1rem;
-      align-items: baseline;
-      border-bottom: 1px solid var(--line);
-      padding-bottom: 0.35rem;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
     }
-    .block-head strong { font-size: 1.15rem; }
-    .facts { color: var(--muted); margin: 0.45rem 0 0.8rem; }
-    .cards {
+    .kicker {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .status-pill {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+    }
+    .live { margin-left: 0.35rem; color: var(--six); }
+    .team-strip {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.6rem;
+    }
+    @media (min-width: 720px) {
+      .team-strip { grid-template-columns: 1fr 1fr; gap: 1rem; }
+    }
+    .team-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 0.85rem;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--line);
+    }
+    .team-row.is-batting {
+      border-color: var(--accent);
+    }
+    .team-id { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+    .monogram {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 0.78rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .team-name { font-weight: 700; font-size: 1rem; }
+    .bat-dot {
+      width: 8px; height: 8px; border-radius: 999px; background: var(--wicket); display: inline-block;
+    }
+    .team-fig { text-align: right; font-variant-numeric: tabular-nums; }
+    .score {
+      margin: 0.35rem 0 0.65rem;
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .team-score { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; }
+    .team-overs { margin-left: 0.35rem; color: var(--muted); font-size: 0.88rem; }
+    .rates {
+      margin: 0.75rem 0 0;
+      font-weight: 600;
+      font-size: 0.92rem;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    .result {
+      margin: 0.75rem 0 0;
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      background: var(--result-bg);
+      border: 1px solid var(--result-border);
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .meta.toss {
+      margin: 0.55rem 0 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    .tab-bar {
+      display: flex;
+      gap: 0.4rem;
+      overflow-x: auto;
+      margin-bottom: 0.9rem;
+      padding-bottom: 0.15rem;
+    }
+    .tab {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 0.45rem 0.9rem;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab.is-active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .dashboard {
       display: grid;
       grid-template-columns: 1fr;
       gap: 1rem;
+      align-items: start;
     }
-    @media (min-width: 800px) {
-      .cards { grid-template-columns: 1.4fr 1fr; }
+    @media (min-width: 960px) {
+      .dashboard { grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); }
+      .col-rail { position: sticky; top: 4rem; }
     }
-    table { width: 100%; border-collapse: collapse; }
-    th {
-      text-align: right;
-      font-size: 0.72rem;
+    .col-main, .col-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.6rem;
+    }
+    h2, h3 {
+      margin: 0;
+      font-size: 0.78rem;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
-      font-weight: 650;
-      padding: 0.2rem 0.35rem 0.45rem;
+      font-weight: 700;
+    }
+    h3 { margin: 1rem 0 0.5rem; }
+    .crease-line, .over-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.65rem;
+      align-items: center;
+      padding: 0.5rem 0;
+      margin: 0;
+      border-top: 1px solid var(--line);
+      font-size: 0.92rem;
+    }
+    .crease-line.is-striker .who { color: var(--accent); font-weight: 700; }
+    .role, .over-label { color: var(--muted); min-width: 5.8rem; font-size: 0.82rem; }
+    .rate { color: var(--muted); font-size: 0.82rem; margin-left: auto; font-variant-numeric: tabular-nums; }
+    .tokens { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .token {
+      min-width: 1.9rem;
+      height: 1.9rem;
+      padding: 0 0.4rem;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      border: 1px solid var(--line);
+      background: var(--surface-alt);
+      font-variant-numeric: tabular-nums;
+    }
+    .token.four { background: var(--four); border-color: var(--four); color: #fff; }
+    .token.six { background: var(--six); border-color: var(--six); color: #fff; }
+    .token.wicket { background: var(--wicket); border-color: var(--wicket); color: #fff; }
+    .token.extra { border-color: var(--extra); color: var(--extra); }
+    .token.dot { color: var(--muted); }
+    .over-total { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+    .block { padding: 0; overflow: hidden; }
+    .block-head {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.9rem 1rem;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--line);
+    }
+    .block-head::-webkit-details-marker { display: none; }
+    .block-title { display: flex; align-items: center; gap: 0.55rem; }
+    .badge-inn {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+    }
+    .block-score { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+    .block-score span { color: var(--muted); font-weight: 500; font-size: 0.9rem; }
+    .block-body { padding: 0.85rem 1rem 1rem; }
+    .facts { color: var(--muted); font-size: 0.85rem; margin: 0.35rem 0 0.65rem; }
+    .cards { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th {
+      text-align: right;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 700;
+      padding: 0.35rem 0.4rem;
+      border-bottom: 1px solid var(--line);
     }
     th:first-child, td:first-child { text-align: left; }
     td {
-      padding: 0.45rem 0.35rem;
+      padding: 0.5rem 0.4rem;
       border-top: 1px solid var(--line);
       font-variant-numeric: tabular-nums;
       vertical-align: top;
     }
-    .name { display: block; }
-    .how { display: block; color: var(--muted); font-size: 0.85rem; }
+    .num { text-align: right; }
+    .bold { font-weight: 700; }
+    .name { display: block; font-weight: 600; }
+    .how { display: block; color: var(--muted); font-size: 0.78rem; }
     tr.out .how { color: var(--wicket); }
-    .empty { color: var(--muted); margin: 0; }
-    .crease-line, .over-line {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem 0.75rem;
-      align-items: baseline;
-      padding: 0.4rem 0;
-      border-top: 1px solid var(--line);
-    }
-    .role, .over-label { color: var(--muted); min-width: 6.2rem; }
-    .over-total { margin-left: auto; font-variant-numeric: tabular-nums; }
-    .rate { color: var(--muted); }
+    .empty { color: var(--muted); margin: 0.25rem 0 0; font-size: 0.9rem; }
+    [data-hidden="1"] { display: none !important; }
   </style>
 </head>
 <body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-dot"></span>Gully Cricket Live</div>
+      <div class="theme-group" role="group" aria-label="Theme mode">
+        <button type="button" class="theme-btn" data-theme-choice="device" aria-pressed="true">Device</button>
+        <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" class="theme-btn" data-theme-choice="sun" aria-pressed="false">Sunset–Sunrise</button>
+      </div>
+    </div>
+  </header>
   <main id="board">
     {% set latest = state.innings[-1] if state.innings else none %}
-    {% set batting_name = namespace(value='') %}
-    {% if latest %}
-      {% for team in state.teams if team.id == latest.batting_team_id %}
-        {% set batting_name.value = team.name %}
-      {% endfor %}
-    {% endif %}
-    <p class="kicker">Gully Cricket</p>
-    <h1>{{ state.teams[0].name }} <span>vs</span> {{ state.teams[1].name }}</h1>
-    <p class="meta">{{ state.overs }} overs a side · {{ state.status | replace('_', ' ') }}<span id="live" class="live"></span></p>
-    <p class="meta">{{ toss_line(state) }}</p>
-    <section class="hero">
+    <section class="card hero">
+      <div class="hero-top">
+        <span class="kicker">Gully Cricket · {{ state.overs }} overs</span>
+        <span class="status-pill">{{ state.status | replace('_', ' ') }}<span id="live" class="live"></span></span>
+      </div>
+      <h1 class="sr-only">{{ state.teams[0].name }} vs {{ state.teams[1].name }}</h1>
       {% if latest %}
         <p class="score">{{ latest.runs }}/{{ latest.wickets }}</p>
-        <p class="overs">{{ batting_name.value }} · {{ latest.overs.display }} overs</p>
-        {% if state.innings | length > 1 %}
-          {% set first = state.innings[0] %}
-          {% set first_name = namespace(value=first.batting_team_id) %}
-          {% for team in state.teams if team.id == first.batting_team_id %}
-            {% set first_name.value = team.name %}
-          {% endfor %}
-          <p class="summary">{{ first_name.value }} {{ first.runs }}/{{ first.wickets }} ({{ first.overs.display }})</p>
-        {% endif %}
       {% else %}
         <p class="score">–</p>
-        <p class="overs">Waiting for the openers</p>
       {% endif %}
+      <div class="team-strip">
+        {% for team in state.teams %}
+          {% set team_inn = namespace(value=none) %}
+          {% for inn in state.innings if inn.batting_team_id == team.id %}
+            {% set team_inn.value = inn %}
+          {% endfor %}
+          <div class="team-row">
+            <div class="team-id"><span class="team-name">{{ team.name }}</span></div>
+            <div class="team-fig">
+              {% if team_inn.value %}
+                <span class="team-score">{{ team_inn.value.runs }}/{{ team_inn.value.wickets }}</span>
+                <span class="team-overs">({{ team_inn.value.overs.display }} ov)</span>
+              {% else %}
+                <span class="team-overs">Yet to bat</span>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
       {% set bits = [] %}
       {% if state.runs_needed is not none %}{% set _ = bits.append("Need " ~ state.runs_needed) %}{% endif %}
       {% if state.crr is not none %}{% set _ = bits.append("CRR " ~ state.crr) %}{% endif %}
       {% if state.rrr is not none %}{% set _ = bits.append("RRR " ~ state.rrr) %}{% endif %}
-      {% if bits %}
-        <p class="rates">{{ bits | join(" · ") }}</p>
-      {% endif %}
+      {% if bits %}<p class="rates">{{ bits | join(" · ") }}</p>{% endif %}
       {% if state.result %}
         {% if state.result.tie %}
           <p class="result">Match tied</p>
         {% else %}
           {% set winner = namespace(value=state.result.winner_team_id) %}
-          {% for team in state.teams if team.id == state.result.winner_team_id %}
-            {% set winner.value = team.name %}
-          {% endfor %}
+          {% for team in state.teams if team.id == state.result.winner_team_id %}{% set winner.value = team.name %}{% endfor %}
           {% set unit = state.result.margin_unit if state.result.margin != 1 else state.result.margin_unit[:-1] %}
           <p class="result">{{ winner.value }} won by {{ state.result.margin }} {{ unit }}</p>
         {% endif %}
       {% endif %}
+      <p class="meta toss">{{ toss_line(state) }}</p>
     </section>
-    {% set crease = crease_view(state) %}
-    {% if crease %}
-      <section class="crease">
-        <h2>At the crease</h2>
-        <p class="crease-line"><span class="role">Striker</span> <span class="who">{{ crease.striker_name }}</span> <strong>{{ crease.striker_score }}</strong> <span class="rate">SR {{ crease.striker_sr }}</span></p>
-        {% if crease.non_striker_name is none %}
-          <p class="crease-line"><span class="role">Non-striker</span> batting alone</p>
-        {% else %}
-          <p class="crease-line"><span class="role">Non-striker</span> <span class="who">{{ crease.non_striker_name }}</span> <strong>{{ crease.non_striker_score }}</strong> <span class="rate">SR {{ crease.non_striker_sr }}</span></p>
-        {% endif %}
-        <p class="crease-line"><span class="role">Bowler</span> <span class="who">{{ crease.bowler_name }}</span> <strong>{{ crease.bowler_figures }}</strong> <span class="rate">Econ {{ crease.bowler_econ }}</span></p>
-        <p class="crease-line"><span class="role">Partnership</span> <strong>{{ crease.partnership }}</strong></p>
-      </section>
-    {% endif %}
-    <section class="over-row">
-      <h2>Recent overs</h2>
-      {% if latest and latest.overs_timeline %}
-        {% for over in latest.overs_timeline %}
-          {% if loop.index0 >= latest.overs_timeline|length - 4 %}
-            <div class="over-line">
-              <span class="over-label">Over {{ loop.index }}</span>
-              <div class="tokens">
-                {% for token in over %}
-                  <span class="token{% if token.endswith('W') %} wicket{% endif %}">{{ token }}</span>
-                {% endfor %}
-              </div>
-              <strong class="over-total">{{ over_total(over, state.rules.wide_runs, state.rules.no_ball_runs) }}</strong>
-            </div>
-          {% endif %}
-        {% endfor %}
-      {% else %}
-        <p class="empty">No balls yet</p>
-      {% endif %}
-    </section>
-    {% for inn in state.innings %}
-      {% set side = namespace(value=inn.batting_team_id) %}
-      {% for team in state.teams if team.id == inn.batting_team_id %}
-        {% set side.value = team.name %}
-      {% endfor %}
-      <section class="block">
-        <div class="block-head">
-          <h2>Innings {{ inn.innings_number }}</h2>
-          <strong>{{ side.value }} {{ inn.runs }}/{{ inn.wickets }} ({{ inn.overs.display }})</strong>
-        </div>
-        {% set rate = innings_crr(inn.runs, inn.overs.overs, inn.overs.balls) %}
-        <p class="facts">
-          Extras Wd {{ inn.extras.wide }} · Nb {{ inn.extras.no_ball }} · B {{ inn.extras.bye }} · Lb {{ inn.extras.leg_bye }} · Total {{ inn.extras.total }}
-          {% if inn.target %} · Target {{ inn.target }}{% endif %}
-          {% if rate %} · CRR {{ rate }}{% endif %}
-        </p>
-        <p class="facts">
-          Fall of wickets:
-          {% if inn.fall_of_wickets %}
-            {% for fow in inn.fall_of_wickets %}
-              {% set batter = namespace(value=fow.batter_id) %}
-              {% for row in inn.batting if row.player_id == fow.batter_id %}
-                {% set batter.value = row.name %}
-              {% endfor %}
-              {{ fow.wicket }}-{{ fow.runs }} ({{ batter.value }}){% if not loop.last %}, {% endif %}
-            {% endfor %}
-          {% else %}
-            none yet
-          {% endif %}
-        </p>
-        <div class="cards">
-          <div>
-            <h3>Batting</h3>
-            <table>
-              <thead>
-                <tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
-              </thead>
-              <tbody>
-                {% for row in inn.batting %}
-                  <tr class="{{ 'out' if row.out else '' }}">
-                    <td><span class="name">{{ row.name }}</span><span class="how">{{ row.dismissal }}</span></td>
-                    <td>{{ row.runs }}</td>
-                    <td>{{ row.balls }}</td>
-                    <td>{{ row.fours }}</td>
-                    <td>{{ row.sixes }}</td>
-                    <td>{{ strike_rate(row.runs, row.balls) }}</td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          <div>
-            <h3>Bowling</h3>
-            {% if inn.bowling %}
+
+    <div class="dashboard">
+      <div class="col-main">
+        {% for inn in state.innings %}
+          {% set side = namespace(value=inn.batting_team_id) %}
+          {% for team in state.teams if team.id == inn.batting_team_id %}{% set side.value = team.name %}{% endfor %}
+          <details class="card block" open>
+            <summary class="block-head">
+              <div class="block-title"><span class="badge-inn">Innings {{ inn.innings_number }}</span><strong>{{ side.value }}</strong></div>
+              <strong class="block-score">{{ inn.runs }}/{{ inn.wickets }} <span>({{ inn.overs.display }})</span></strong>
+            </summary>
+            <div class="block-body">
+              {% set rate = innings_crr(inn.runs, inn.overs.overs, inn.overs.balls) %}
+              <p class="facts">
+                Extras Wd {{ inn.extras.wide }} · Nb {{ inn.extras.no_ball }} · B {{ inn.extras.bye }} · Lb {{ inn.extras.leg_bye }} · Total {{ inn.extras.total }}
+                {% if inn.target %} · Target {{ inn.target }}{% endif %}
+                {% if rate %} · CRR {{ rate }}{% endif %}
+              </p>
+              <p class="facts">
+                Fall of wickets:
+                {% if inn.fall_of_wickets %}
+                  {% for fow in inn.fall_of_wickets %}
+                    {% set batter = namespace(value=fow.batter_id) %}
+                    {% for row in inn.batting if row.player_id == fow.batter_id %}{% set batter.value = row.name %}{% endfor %}
+                    {{ fow.wicket }}-{{ fow.runs }} ({{ batter.value }}){% if not loop.last %}, {% endif %}
+                  {% endfor %}
+                {% else %}none yet{% endif %}
+              </p>
+              <h3>Batting</h3>
               <table>
-                <thead>
-                  <tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>
-                </thead>
+                <thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
                 <tbody>
-                  {% for row in inn.bowling %}
-                    <tr>
-                      <td>{{ row.name }}</td>
-                      <td>{{ row.overs.display }}</td>
-                      <td>{{ row.maidens }}</td>
-                      <td>{{ row.runs }}</td>
-                      <td>{{ row.wickets }}</td>
-                      <td>{{ economy(row.runs, row.overs.overs * 6 + row.overs.balls) }}</td>
+                  {% for row in inn.batting %}
+                    <tr class="{{ 'out' if row.out else '' }}">
+                      <td><span class="name">{{ row.name }}</span><span class="how">{{ row.dismissal }}</span></td>
+                      <td>{{ row.runs }}</td><td>{{ row.balls }}</td><td>{{ row.fours }}</td><td>{{ row.sixes }}</td>
+                      <td>{{ strike_rate(row.runs, row.balls) }}</td>
                     </tr>
                   {% endfor %}
                 </tbody>
               </table>
+              <h3>Bowling</h3>
+              {% if inn.bowling %}
+                <table>
+                  <thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr></thead>
+                  <tbody>
+                    {% for row in inn.bowling %}
+                      <tr>
+                        <td>{{ row.name }}</td><td>{{ row.overs.display }}</td><td>{{ row.maidens }}</td><td>{{ row.runs }}</td><td>{{ row.wickets }}</td>
+                        <td>{{ economy(row.runs, row.overs.overs * 6 + row.overs.balls) }}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% else %}<p class="empty">Yet to bowl</p>{% endif %}
+              <h3>Partnerships</h3>
+              <table>
+                <thead><tr><th>Wkt</th><th>Batters</th><th>Runs</th></tr></thead>
+                <tbody>
+                  {% for pair in inn.partnerships %}
+                    <tr><td>{{ pair.wicket }}</td><td>{{ partnership_line(inn, pair) }}</td><td>{{ pair.runs }} ({{ pair.balls }})</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+      <aside class="col-rail">
+        {% set crease = crease_view(state) %}
+        {% if crease %}
+          <section class="card crease">
+            <div class="card-head"><h2>At the crease</h2></div>
+            <p class="crease-line"><span class="role">Striker</span> <span class="who">{{ crease.striker_name }}</span> <strong>{{ crease.striker_score }}</strong> <span class="rate">SR {{ crease.striker_sr }}</span></p>
+            {% if crease.non_striker_name is none %}
+              <p class="crease-line"><span class="role">Non-striker</span> batting alone</p>
             {% else %}
-              <p class="empty">Yet to bowl</p>
+              <p class="crease-line"><span class="role">Non-striker</span> <span class="who">{{ crease.non_striker_name }}</span> <strong>{{ crease.non_striker_score }}</strong> <span class="rate">SR {{ crease.non_striker_sr }}</span></p>
             {% endif %}
-          </div>
-        </div>
-        <h3>Partnerships</h3>
-        <table>
-          <thead><tr><th>Wkt</th><th>Batters</th><th>Runs</th></tr></thead>
-          <tbody>
-            {% for pair in inn.partnerships %}
-              <tr>
-                <td>{{ pair.wicket }}</td>
-                <td>{{ partnership_line(inn, pair) }}</td>
-                <td>{{ pair.runs }} ({{ pair.balls }})</td>
-              </tr>
+            <p class="crease-line"><span class="role">Bowler</span> <span class="who">{{ crease.bowler_name }}</span> <strong>{{ crease.bowler_figures }}</strong> <span class="rate">Econ {{ crease.bowler_econ }}</span></p>
+            <p class="crease-line"><span class="role">Partnership</span> <strong>{{ crease.partnership }}</strong></p>
+          </section>
+        {% endif %}
+        <section class="card over-row">
+          <div class="card-head"><h2>Recent overs</h2></div>
+          {% if latest and latest.overs_timeline %}
+            {% for over in latest.overs_timeline %}
+              {% if loop.index0 >= latest.overs_timeline|length - 4 %}
+                <div class="over-line">
+                  <span class="over-label">Over {{ loop.index }}</span>
+                  <div class="tokens">
+                    {% for token in over %}
+                      <span class="token{% if token.endswith('W') %} wicket{% endif %}">{{ token }}</span>
+                    {% endfor %}
+                  </div>
+                  <strong class="over-total">{{ over_total(over, state.rules.wide_runs, state.rules.no_ball_runs) }}</strong>
+                </div>
+              {% endif %}
             {% endfor %}
-          </tbody>
-        </table>
-      </section>
-    {% endfor %}
+          {% else %}<p class="empty">No balls yet</p>{% endif %}
+        </section>
+      </aside>
+    </div>
   </main>
   <script id="boot" type="application/json">{{ {"slug": slug, "state": state} | tojson }}</script>
   <script>
     {% include "follow_view.js" %}
     const boot = JSON.parse(document.getElementById("boot").textContent);
     const board = document.getElementById("board");
+    let activeTab = "all";
+    let themeMode = localStorage.getItem("gcl_theme") || "device";
+    let coords = { lat: 24.86, lon: -(new Date().getTimezoneOffset() / 4) };
+
+    function resolveTheme(mode) {
+      if (mode === "light" || mode === "dark") return mode;
+      if (mode === "sun") return isDarkBySun(new Date(), coords.lat, coords.lon) ? "dark" : "light";
+      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+
+    function applyTheme() {
+      document.documentElement.dataset.theme = resolveTheme(themeMode);
+      document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.themeChoice === themeMode));
+      });
+    }
+
+    document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        themeMode = btn.dataset.themeChoice;
+        localStorage.setItem("gcl_theme", themeMode);
+        if (themeMode === "sun" && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => { coords = { lat: pos.coords.latitude, lon: pos.coords.longitude }; applyTheme(); },
+            () => applyTheme(),
+            { maximumAge: 3600000, timeout: 3000 }
+          );
+        }
+        applyTheme();
+      });
+    });
+
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+        if (themeMode === "device") applyTheme();
+      });
+    }
+    setInterval(() => { if (themeMode === "sun") applyTheme(); }, 60000);
+    applyTheme();
+
+    function applyTab() {
+      board.querySelectorAll("[data-tab]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.tab === activeTab);
+      });
+      board.querySelectorAll("[data-section]").forEach((el) => {
+        const show = activeTab === "all" || el.dataset.section === activeTab;
+        el.dataset.hidden = show ? "0" : "1";
+      });
+    }
 
     function render(state) {
       board.innerHTML = boardHtml(state);
       const live = document.getElementById("live");
       if (live && board.dataset.connected === "1") live.textContent = "· Live";
+      board.querySelectorAll("[data-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeTab = btn.dataset.tab;
+          applyTab();
+        });
+      });
+      applyTab();
     }
 
     function connect() {

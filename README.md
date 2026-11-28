@@ -1,51 +1,103 @@
 # Gully Cricket Live
 
-A phone scorer for a tape-ball match in a Karachi lane. The scorer taps the ball, the phone keeps the book if the data drops, and anyone with the link can watch the same score update. v1 is the scoring engine, the offline outbox, and the public follow page. There are no accounts.
-
-Abdullah, a 2025 software engineering graduate in Karachi, built this as a portfolio project: one ruleset, shared by the Expo app and the API, proven with the same fixtures.
+A real-time cricket scorer and live match center built for local and tape-ball matches. The scorer taps deliveries on a phone or desktop browser, SQLite keeps the book offline if connectivity drops, and anyone with the follow link watches an ESPNcricinfo-inspired live scoreboard update over WebSockets—no accounts required.
 
 ![North End against Harbour Lane on the live follow page: a wide, a no-ball, a wicket, the chase, the win, then undo](docs/demo.gif)
 
-The clip is a real follow page (`/follow/{slug}`) served by the API. The browser stayed open while balls were posted. The score moves from `0/0` through `wd`, `nb`, and `W`, Harbour Lane chases 3, wins by 1 wicket, and undo puts the chase back to `0/0`.
+---
 
-## Run it
+## Architecture Overview
 
-You need Docker, Node 22, and Python 3.12 with [uv](https://docs.astral.sh/uv/).
+```mermaid
+flowchart LR
+  scorer["Scorer App (Expo Mobile + Web)\nPure TS Engine · SQLite Outbox · 4-Mode Theme"]
+  api["FastAPI Backend\nPure Python Engine · Bounded WS Hub"]
+  db[("Postgres 16\nAppend-Only Ball Log + Match Snapshots")]
+  follow["Public Follow Page (/follow/{slug})\nResponsive Desktop & Mobile · WebSocket"]
 
-From the repo root, the API and Postgres come up together. The API waits until Postgres accepts connections, applies migrations, then listens.
+  scorer -->|"create, innings, events, undo"| api
+  api -->|"write log + snapshot"| db
+  db -->|"O(1) snapshot read"| api
+  api -->|"snapshot, ball, undo"| follow
+```
 
+- **Shared Rules Contract (`contracts/`)**: One scoring specification (`contracts/RULES.md`), OpenAPI contract (`contracts/openapi.yaml`), JSON Schemas (`contracts/schemas/`), and golden valid/invalid fixtures (`contracts/fixtures/`) verified identically by both the Python (`api/app/engine.py`) and TypeScript (`mobile/src/engine/engine.ts`) engines.
+- **Append-Only Ball Log**: Every delivery is stored with a client-generated `client_uuid` and monotonic `seq`. Undo voids the latest non-voided ball without deleting rows or reusing `seq` values. All totals, run rates, partnerships, and match results are deterministically replayed from non-voided rows.
+
+---
+
+## Key Engineering Decisions
+
+### 1. Offline-First Sync & Idempotency
+- **Serialized Outbox Mutex (`mobile/src/sync/kick.ts`)**: Rapid scoring taps, undos, and app-foreground events can trigger `kickFlush` concurrently. A module-level in-flight promise guard (`activeFlush`) with a coalesced trailing run (`queuedForce`) ensures at most one flush loop executes at a time, preventing duplicate `POST /matches` creations or double `POST /events/undo` voids.
+- **Idempotent Retried Undo Recovery (`api/app/routes/matches.py` & `mobile/src/sync/flush.ts`)**: If an undo succeeds on the server but the response drops before reaching the phone, the retry receives `409 nothing_to_undo`. The API emits an `X-Voided-Client-Uuids` header on `GET /matches/{id}` (preserving strict `match-state.schema.json` compliance in the JSON body), allowing the mobile outbox to confirm the ball is already voided and advance the queue cleanly.
+- **SQLite Summary Cache (`mobile/src/db/database.ts`)**: Rather than replaying every ball of every match on the home screen (N+1 replays), `summary_title` and `summary_score` are cached on the `matches` table during every write transaction, with automatic backfill for legacy local rows.
+
+### 2. Real-Time Broadcast & Read Performance
+- **Snapshot-Backed Public Reads (`api/app/persist.py` & `api/app/routes/public.py`)**: Mutations write both the append-only ball log and `match_snapshots.state_json` inside the same database transaction. Public endpoints (`/m/{slug}`, `/m/{slug}/scorecard`, `/follow/{slug}`, and initial WebSocket snapshots) read `match_snapshots` directly in a single `JOIN` query instead of querying 5 tables and replaying the full ball log on every spectator hit.
+- **Innings-Start Live Broadcast (`api/app/routes/matches.py`)**: `POST /matches/{id}/innings` publishes a `snapshot` frame to `BroadcastHub` immediately after commit so spectators waiting during an innings break see the chase open before the first ball is bowled.
+- **Bounded WebSocket Queues (`api/app/broadcast.py`)**: `InMemoryHub` caps per-subscriber queues (`maxsize=32`). If a spectator connection stalls, the oldest queued frame is evicted in favor of the latest full-state snapshot so memory stays bounded. *(Note: `InMemoryHub` is single-process; keep `uvicorn --workers 1` until swapping `BroadcastHub` for Redis/Postgres `LISTEN/NOTIFY`.)*
+
+### 3. ESPNcricinfo-Inspired Responsive Redesign (Mobile & Desktop)
+- **Public Follow Page (`api/app/templates/follow.html` & `follow_view.js`)**:
+  - **Desktop (`>= 960px`)**: Two-column match-center dashboard with a top team-scorecard banner, horizontal section tabs (*All / Live / Scorecard / Overs*), collapsible innings cards with tabular batting/bowling/partnership grids on the left, and a sticky right rail showing *At the crease* and *Recent overs*.
+  - **Mobile**: Compact stacked score banner, horizontally scrollable filter tabs, collapsible `<details>` innings accordions, and color-coded ball-by-ball pips (`4` blue, `6` green, `W` red, extras amber, dots muted).
+- **Expo Scorer App (`mobile/`)**:
+  - Uses `useWindowDimensions()` (`useResponsive`) so running on desktop web (`npx expo start --web`) renders a centered multi-column dashboard (live scoreboard alongside keypad on the scoring screen; batting/bowling beside FOW/partnerships/overs on the scorecard; two-column match cards on home), while phones stay thumb-friendly and single-column.
+
+### 4. Four-Mode Theme System (Device, Light, Dark, Sunset–Sunrise)
+Both the public follow page and the Expo app support four user-selectable themes persisted locally (`localStorage` on web, SQLite `settings` table on mobile):
+1. **Device**: Follows the OS preference (`prefers-color-scheme` / `useColorScheme`).
+2. **Light**: High-contrast ESPNcricinfo-inspired daylight palette.
+3. **Dark**: Low-glare broadcast night palette.
+4. **Sunset–Sunrise**: Automatically switches to **Dark** from local sunset to sunrise and **Light** from sunrise to sunset. Sunrise and sunset minutes are calculated locally with zero external API calls using a NOAA solar-elevation approximation (using browser geolocation when granted on web, falling back cleanly to timezone-derived longitude), re-evaluated every 60 seconds and on app foreground.
+
+### 5. Security & Production Hardening
+- **Scorer Auth**: 256-bit random bearer tokens hashed with SHA-256 and verified in constant time via `hmac.compare_digest`. Plaintext tokens are returned once on `POST /matches` and never logged. `GET /matches/{id}/scorecard` preserves the OpenAPI contract (public when `Authorization` is omitted; validated when present).
+- **Bounded Inputs (`api/app/schemas.py`)**: Strict Pydantic models (`extra="forbid"`) enforce upper bounds on team/player names, squad sizes, overs, extras, and event batch lengths.
+- **Configurable CORS (`api/app/main.py`)**: `CORS_ORIGINS` environment variable supports comma-separated production origins (defaulting to `*` for local development) and exposes `X-Voided-Client-Uuids`.
+- **Container Hardening (`api/Dockerfile` & `docker-compose.yml`)**: Runs `uvicorn` as non-root `appuser` (UID `10001`) and mounts a named `pgdata` volume so Postgres data persists across container restarts.
+
+---
+
+## Run Locally
+
+### Prerequisites
+- Docker & Docker Compose
+- Node.js 22+
+- Python 3.12+ with [uv](https://docs.astral.sh/uv/)
+
+### 1. Start the API & Postgres
 ```bash
 docker compose up --build
-```
-
-```bash
 curl http://127.0.0.1:8000/healthz
+# -> {"ok":true}
 ```
 
-The response body is `{"ok":true}`.
-
-Stop the stack with `docker compose down`.
-
-The Expo app lives in `mobile/`. Point it at the API, then start it:
-
+### 2. Start the Scorer App (Mobile & Desktop Web)
 ```bash
 cd mobile
-npm install
+npm ci
 ```
 
+**PowerShell:**
 ```powershell
 $env:EXPO_PUBLIC_API_URL = "http://127.0.0.1:8000"
-npx expo start
+npx expo start          # Phone (Expo Go) or press 'w' for Desktop Web
 ```
 
-On bash or zsh, the same variable is `EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 npx expo start`. If the variable is unset, the app uses `http://127.0.0.1:8000`. After the server acknowledges the match, the follow link is `{API_URL}/follow/{slug}`.
+**Bash / Zsh:**
+```bash
+EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 npx expo start
+```
 
-A phone on the same Wi-Fi cannot use `127.0.0.1`. Set `EXPO_PUBLIC_API_URL` to the computer's LAN address, and publish port 8000.
+> **Note:** A physical phone on the same Wi-Fi cannot reach `127.0.0.1`. Set `EXPO_PUBLIC_API_URL` to your machine's LAN IP (e.g., `http://192.168.1.10:8000`). Once synced, open `{API_URL}/follow/{slug}` in any desktop or mobile browser.
 
-## Tests
+---
 
-API checks need Docker. Pytest starts a Postgres 16 container.
+## Verification & Tests
 
+### API (requires Docker for Postgres 16 test container)
 ```bash
 cd api
 uv sync --frozen --all-groups
@@ -54,6 +106,7 @@ uv run mypy
 uv run pytest
 ```
 
+### Mobile & Web
 ```bash
 cd mobile
 npm ci
@@ -62,43 +115,4 @@ npx tsc --noEmit
 npx jest --watchman=false
 ```
 
-`mobile/maestro/` is written for a simulator. It is not part of `npm test`.
-
-GitHub Actions (`.github/workflows/ci.yml`) runs those checks on push and pull request, and builds `api/Dockerfile`.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  phone["Phone\nscoring engine\nSQLite outbox"]
-  api["API\nFastAPI"]
-  db[("Postgres\nappend-only ball log")]
-  follow["Follow page\nWebSocket"]
-
-  phone -->|"create, innings, events, undo"| api
-  api --> db
-  api -->|"snapshot, ball, undo"| follow
-```
-
-The phone is the scorer. SQLite holds the match and an ordered outbox. The API is the sync target and the public read side. Postgres stores the ball log. The follow page renders the score and then listens on `/ws/matches/{slug}` for a snapshot, each new ball, and undo.
-
-The follow page and the phone scorecard use the derived state. At the crease: striker and non-striker with runs, balls, and strike rate; the bowler with overs, maidens, runs, wickets, and economy; and the current partnership. Recent overs on the follow page show each ball and that over's total. The toss line is who won it and whether they chose to bat or bowl. Both scorecards show fours, sixes, strike rate, economy, and the partnerships for each innings. Strike rate is runs per 100 balls faced. Economy is runs per over. A dash means that count is zero. The current rate is filled in the first innings as well as the chase. A new ball and an undo recompute all of it from the ball log.
-
-## Design decisions
-
-The ball log is append-only. Totals, cards, and the result are replayed from the non-voided rows. Nothing treats a stored total as the source of truth.
-
-There is one scoring engine. The phone and the API both implement `contracts/RULES.md` and the same fixtures. A wide, a no-ball, a wicket, a partnership, and a chase are the same numbers on both sides.
-
-Undo voids the latest non-voided ball. It does not delete the row, and it does not free the `seq` or the `client_uuid`. The state is replayed.
-
-Offline sync is `client_uuid` plus `seq`. The outbox sends create, then innings, then events, in order. Posting the same `client_uuid` again is idempotent: the score does not move, and a different delivery for that uuid is a conflict.
-
-## v2
-
-Not in this version:
-
-- Accounts and a social graph
-- Tournaments
-- Career stats
-- Commentary
+CI (`.github/workflows/ci.yml`) runs all checks above plus the Docker image build on every push and pull request.

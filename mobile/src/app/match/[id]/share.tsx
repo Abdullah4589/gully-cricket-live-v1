@@ -11,12 +11,14 @@ import { HighlightCard } from "../../../components/HighlightCard";
 import { Tap } from "../../../components/Tap";
 import { apiBase, followLink } from "../../../sync/api";
 import { useMatchStore } from "../../../store/match-store";
-import { colors } from "../../../theme";
+import { useResponsive, useTheme } from "../../../theme";
 
 export default function ShareScreen() {
   const params = useLocalSearchParams<{ id: string | string[] }>();
   const localId = Array.isArray(params.id) ? (params.id[0] ?? "") : (params.id ?? "");
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const { isDesktop, maxWidth } = useResponsive();
   const state = useMatchStore((store) => store.state);
   const slug = useMatchStore((store) => store.publicSlug);
   const load = useMatchStore((store) => store.load);
@@ -71,27 +73,29 @@ export default function ShareScreen() {
   if (!state) {
     return (
       <View style={styles.center}>
-        <Text style={styles.muted}>Opening the card…</Text>
+        <Text style={[styles.muted, { color: colors.muted }]}>Opening the card…</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
-      <HighlightCard state={state} testID="highlight-card" />
-      <ViewShot ref={shot} style={styles.offscreen} options={{ format: "png", quality: 1 }}>
-        <View collapsable={false}>
-          <HighlightCard state={state} />
-        </View>
-      </ViewShot>
-      {link ? <Text style={styles.link}>{link}</Text> : <Text style={styles.muted}>The follow link will work after sync.</Text>}
-      <Tap label="Copy follow link" testID="copy-follow" tone="amber" onPress={() => void copyLink()} />
-      <Tap label="Share card" testID="share-card" tone="cream" onPress={() => void shareCard()} />
-      {slug ? <Tap label="Refresh public score" tone="ghost" onPress={() => void board.refetch()} /> : null}
-      {board.isFetching ? <Text style={styles.muted}>Checking the public board…</Text> : null}
-      {board.isError ? <Text style={styles.error}>The public board did not answer.</Text> : null}
-      {board.data ? <Text style={styles.muted}>Public: {readPublic(board.data)}</Text> : null}
-      {note ? <Text style={styles.muted}>{note}</Text> : null}
+    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24, alignItems: isDesktop ? "center" : "stretch" }]}>
+      <View style={[styles.container, isDesktop && { maxWidth: Math.min(640, maxWidth), width: "100%" }]}>
+        <HighlightCard state={state} testID="highlight-card" />
+        <ViewShot ref={shot} style={styles.offscreen} options={{ format: "png", quality: 1 }}>
+          <View collapsable={false}>
+            <HighlightCard state={state} />
+          </View>
+        </ViewShot>
+        {link ? <Text style={[styles.link, { color: colors.amber }]}>{link}</Text> : <Text style={[styles.muted, { color: colors.muted }]}>The follow link will work after sync.</Text>}
+        <Tap label="Copy follow link" testID="copy-follow" tone="amber" onPress={() => void copyLink()} />
+        <Tap label="Share card" testID="share-card" tone="cream" onPress={() => void shareCard()} />
+        {slug ? <Tap label="Refresh public score" tone="ghost" onPress={() => void board.refetch()} /> : null}
+        {board.isFetching ? <Text style={[styles.muted, { color: colors.muted }]}>Checking the public board…</Text> : null}
+        {board.isError ? <Text style={[styles.error, { color: colors.clay }]}>The public board did not answer.</Text> : null}
+        {board.data ? <Text style={[styles.muted, { color: colors.muted }]}>Public: {readPublic(board.data)}</Text> : null}
+        {note ? <Text style={[styles.muted, { color: colors.muted }]}>{note}</Text> : null}
+      </View>
     </ScrollView>
   );
 }
@@ -112,10 +116,11 @@ function readPublic(value: unknown): string {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 14, alignItems: "flex-start" },
+  page: { padding: 16 },
+  container: { gap: 14, alignItems: "flex-start" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  link: { color: colors.cream, fontSize: 15 },
-  muted: { color: colors.muted, fontSize: 16 },
-  error: { color: colors.clay, fontSize: 16 },
+  link: { fontSize: 15, fontWeight: "600" },
+  muted: { fontSize: 15 },
+  error: { fontSize: 15 },
   offscreen: { position: "absolute", left: -4000, top: 0 },
 });
