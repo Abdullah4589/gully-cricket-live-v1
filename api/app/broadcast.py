@@ -43,12 +43,13 @@ class _QueueSubscription:
 
 
 class InMemoryHub:
-    def __init__(self) -> None:
+    def __init__(self, max_queue_size: int = 32) -> None:
+        self._max_queue_size = max_queue_size
         self._subscribers: dict[str, set[asyncio.Queue[dict[str, Any]]]] = defaultdict(set)
         self._lock = asyncio.Lock()
 
     async def subscribe(self, slug: str) -> _QueueSubscription:
-        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=self._max_queue_size)
         async with self._lock:
             self._subscribers[slug].add(queue)
         return _QueueSubscription(queue, self, slug)
@@ -58,7 +59,15 @@ class InMemoryHub:
         async with self._lock:
             queues = list(self._subscribers.get(slug, ()))
         for queue in queues:
-            await queue.put(payload)
+            if queue.full():
+                try:
+                    queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                queue.put_nowait(payload)
+            except asyncio.QueueFull:
+                await self._discard(slug, queue)
 
     async def _discard(self, slug: str, queue: asyncio.Queue[dict[str, Any]]) -> None:
         async with self._lock:

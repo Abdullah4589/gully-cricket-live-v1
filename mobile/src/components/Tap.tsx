@@ -1,18 +1,38 @@
 import { Pressable, StyleSheet, Text } from "react-native";
 
-import { colors, hit } from "../theme";
+import { hit, useTheme } from "../theme";
 
 interface TapProps {
   label: string;
   onPress: () => void;
   testID?: string;
-  tone?: "cream" | "amber" | "clay" | "ghost";
+  tone?: "cream" | "amber" | "clay" | "ghost" | "six";
   disabled?: boolean;
   selected?: boolean;
 }
 
 export function Tap({ label, onPress, testID, tone = "cream", disabled = false, selected = false }: TapProps) {
-  const ink = tone === "amber" || tone === "cream" ? colors.ink : colors.cream;
+  const { colors } = useTheme();
+  const bg =
+    tone === "amber"
+      ? colors.amber
+      : tone === "clay"
+        ? colors.clay
+        : tone === "six"
+          ? colors.six
+          : tone === "ghost"
+            ? "transparent"
+            : colors.card;
+  const ink =
+    tone === "amber" || tone === "clay" || tone === "six"
+      ? "#ffffff"
+      : colors.cream;
+  const borderColor = selected
+    ? colors.amber
+    : tone === "ghost" || tone === "cream"
+      ? colors.line
+      : bg;
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,11 +43,7 @@ export function Tap({ label, onPress, testID, tone = "cream", disabled = false, 
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        tone === "amber" && styles.amber,
-        tone === "clay" && styles.clay,
-        tone === "ghost" && styles.ghost,
-        tone === "cream" && styles.cream,
-        selected && styles.selected,
+        { backgroundColor: bg, borderColor, borderWidth: selected ? 2 : 1 },
         disabled && styles.disabled,
         pressed && !disabled && styles.pressed,
       ]}
@@ -42,37 +58,19 @@ const styles = StyleSheet.create({
     minHeight: hit,
     minWidth: hit,
     paddingHorizontal: 14,
-    borderRadius: 12,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     flexGrow: 1,
-  },
-  cream: {
-    backgroundColor: colors.cream,
-  },
-  amber: {
-    backgroundColor: colors.amber,
-  },
-  clay: {
-    backgroundColor: colors.clay,
-  },
-  ghost: {
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: colors.cream,
-  },
-  selected: {
-    borderWidth: 2,
-    borderColor: colors.amber,
   },
   disabled: {
     opacity: 0.4,
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.82,
   },
   label: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700",
   },
 });

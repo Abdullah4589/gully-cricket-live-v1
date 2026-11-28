@@ -9,12 +9,15 @@ import { activeInnings, batterOptions, battingTeamId, bowlerOptions, formatEcono
 import type { InningsStart, InningsView, MatchDocument, Player } from "../../../engine";
 import type { ScoreAction } from "../../../score";
 import { useMatchStore } from "../../../store/match-store";
-import { colors, hit } from "../../../theme";
+import { hit, useResponsive, useTheme } from "../../../theme";
+import type { Palette } from "../../../theme";
 
 export default function ScoringScreen() {
   const params = useLocalSearchParams<{ id: string | string[] }>();
   const localId = Array.isArray(params.id) ? (params.id[0] ?? "") : (params.id ?? "");
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const { isDesktop, maxWidth } = useResponsive();
   const doc = useMatchStore((store) => store.doc);
   const state = useMatchStore((store) => store.state);
   const loading = useMatchStore((store) => store.loading);
@@ -28,10 +31,11 @@ export default function ScoringScreen() {
       void load(localId);
     }
   }, [localId, load]);
+
   if (loading || !state || !doc) {
     return (
       <View style={styles.center}>
-        <Text style={styles.muted}>{error ?? "Opening the match…"}</Text>
+        <Text style={[styles.muted, { color: colors.muted }]}>{error ?? "Opening the match…"}</Text>
       </View>
     );
   }
@@ -49,30 +53,40 @@ export default function ScoringScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
-      <View style={styles.nav}>
-        <Pressable testID="open-scorecard" accessibilityRole="button" style={styles.navButton} onPress={() => router.push(`/match/${localId}/scorecard`)}>
-          <Text style={styles.navLabel}>Scorecard</Text>
-        </Pressable>
-        <Pressable testID="open-share" accessibilityRole="button" style={styles.navButton} onPress={() => router.push(`/match/${localId}/share`)}>
-          <Text style={styles.navLabel}>Share</Text>
-        </Pressable>
-      </View>
-      <ScoreBoard />
-      {state.status === "innings_break" ? <InningsBreak /> : null}
-      {state.status === "complete" ? (
-        <View style={styles.block}>
-          <Text style={styles.result}>{formatResult(state)}</Text>
-          <Text style={styles.muted}>The book is closed.</Text>
+    <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24, alignItems: isDesktop ? "center" : "stretch" }]}>
+      <View style={[styles.container, isDesktop && { maxWidth, width: "100%" }]}>
+        <View style={styles.nav}>
+          <Pressable testID="open-scorecard" accessibilityRole="button" style={[styles.navButton, { backgroundColor: colors.card, borderColor: colors.line }]} onPress={() => router.push(`/match/${localId}/scorecard`)}>
+            <Text style={[styles.navLabel, { color: colors.cream }]}>Scorecard</Text>
+          </Pressable>
+          <Pressable testID="open-share" accessibilityRole="button" style={[styles.navButton, { backgroundColor: colors.card, borderColor: colors.line }]} onPress={() => router.push(`/match/${localId}/share`)}>
+            <Text style={[styles.navLabel, { color: colors.cream }]}>Share</Text>
+          </Pressable>
         </View>
-      ) : null}
-      {state.status === "innings_1" || state.status === "innings_2" ? <LiveScoring onScore={onScore} /> : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <View style={isDesktop ? styles.desktopGrid : styles.mobileStack}>
+          <View style={isDesktop ? styles.desktopLeft : undefined}>
+            <ScoreBoard />
+          </View>
+          <View style={isDesktop ? styles.desktopRight : undefined}>
+            {state.status === "innings_break" ? <InningsBreak /> : null}
+            {state.status === "complete" ? (
+              <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+                <Text style={[styles.result, { color: colors.amber }]}>{formatResult(state)}</Text>
+                <Text style={[styles.muted, { color: colors.muted }]}>The book is closed.</Text>
+              </View>
+            ) : null}
+            {state.status === "innings_1" || state.status === "innings_2" ? <LiveScoring onScore={onScore} /> : null}
+            {error ? <Text style={[styles.error, { color: colors.clay }]}>{error}</Text> : null}
+          </View>
+        </View>
+      </View>
     </ScrollView>
   );
 }
 
 function ScoreBoard() {
+  const { colors } = useTheme();
   const state = useMatchStore((store) => store.state);
   const doc = useMatchStore((store) => store.doc);
   if (!state || !doc) {
@@ -82,42 +96,80 @@ function ScoreBoard() {
   const live = state.innings.find((innings) => innings.innings_number === number) ?? state.innings[state.innings.length - 1];
   const tokens = live?.overs_timeline[live.overs_timeline.length - 1] ?? [];
   return (
-    <View style={styles.block}>
-      <Text style={styles.teams}>
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+      <Text style={[styles.teams, { color: colors.muted }]}>
         {state.teams[0]?.name} vs {state.teams[1]?.name}
       </Text>
       {state.innings.map((innings) => (
-        <Text key={innings.innings_number} style={innings.innings_number === number ? styles.score : styles.otherScore} testID={innings.innings_number === (number ?? state.innings.length) ? "score-total" : undefined}>
+        <Text
+          key={innings.innings_number}
+          style={[
+            innings.innings_number === number ? styles.score : styles.otherScore,
+            { color: innings.innings_number === number ? colors.cream : colors.muted },
+          ]}
+          testID={innings.innings_number === (number ?? state.innings.length) ? "score-total" : undefined}
+        >
           {teamName(doc, innings.batting_team_id)} {innings.runs}/{innings.wickets}
-          <Text style={styles.overs}>  {innings.overs.display}</Text>
+          <Text style={[styles.overs, { color: colors.amber }]}>  {innings.overs.display}</Text>
         </Text>
       ))}
       {state.status === "innings_2" ? (
-        <Text style={styles.rates} testID="live-rates">
+        <Text style={[styles.rates, { color: colors.amber }]} testID="live-rates">
           Need {state.runs_needed ?? 0} · CRR {showRate(state.crr)} · RRR {showRate(state.rrr)}
         </Text>
       ) : null}
       {state.status !== "innings_2" && state.crr !== null ? (
-        <Text style={styles.rates} testID="live-rates">
+        <Text style={[styles.rates, { color: colors.amber }]} testID="live-rates">
           CRR {showRate(state.crr)}
         </Text>
       ) : null}
-      <Text style={styles.tokens}>{tokens.length === 0 ? "This over has not started." : tokens.join("  ")}</Text>
+      <View style={styles.pipRow}>
+        {tokens.length === 0 ? (
+          <Text style={[styles.muted, { color: colors.muted }]}>This over has not started.</Text>
+        ) : (
+          tokens.map((token, idx) => (
+            <View key={`${token}-${idx}`} style={[styles.pip, pipStyle(token, colors)]}>
+              <Text style={[styles.pipText, { color: pipInk(token, colors) }]}>{token}</Text>
+            </View>
+          ))
+        )}
+      </View>
       {number && live ? (
-        <View style={styles.crease} testID="crease">
-          <Text style={styles.striker}>Striker  {playerName(doc, state.striker_id)}  {batterFigures(live, state.striker_id)}</Text>
-          <Text style={styles.player}>
+        <View style={[styles.crease, { borderTopColor: colors.line }]} testID="crease">
+          <Text style={[styles.striker, { color: colors.amber }]}>Striker  {playerName(doc, state.striker_id)}  {batterFigures(live, state.striker_id)}</Text>
+          <Text style={[styles.player, { color: colors.cream }]}>
             Non-striker  {state.non_striker_id ? `${playerName(doc, state.non_striker_id)}  ${batterFigures(live, state.non_striker_id)}` : "batting alone"}
           </Text>
-          <Text style={styles.player}>Bowler  {bowlerFigures(doc, live, state.bowler_id)}</Text>
-          <Text style={styles.player}>Partnership  {partnershipFigures(live)}</Text>
+          <Text style={[styles.player, { color: colors.cream }]}>Bowler  {bowlerFigures(doc, live, state.bowler_id)}</Text>
+          <Text style={[styles.player, { color: colors.cream }]}>Partnership  {partnershipFigures(live)}</Text>
         </View>
       ) : null}
     </View>
   );
 }
 
+function pipStyle(token: string, colors: Palette) {
+  if (token.endsWith("W")) return { backgroundColor: colors.clay, borderColor: colors.clay };
+  if (token === "6" || token.startsWith("nb+6")) return { backgroundColor: colors.six, borderColor: colors.six };
+  if (token === "4" || token.startsWith("nb+4")) return { backgroundColor: colors.amber, borderColor: colors.amber };
+  if (token.startsWith("wd") || token.startsWith("nb") || token.endsWith("b") || token.endsWith("lb")) {
+    return { backgroundColor: colors.surfaceAlt, borderColor: colors.extra };
+  }
+  return { backgroundColor: colors.surfaceAlt, borderColor: colors.line };
+}
+
+function pipInk(token: string, colors: Palette): string {
+  if (token.endsWith("W") || token === "6" || token === "4" || token.startsWith("nb+6") || token.startsWith("nb+4")) {
+    return "#ffffff";
+  }
+  if (token.startsWith("wd") || token.startsWith("nb") || token.endsWith("b") || token.endsWith("lb")) {
+    return colors.extra;
+  }
+  return colors.cream;
+}
+
 function LiveScoring({ onScore }: { onScore: (action: ScoreAction) => void }) {
+  const { colors } = useTheme();
   const doc = useMatchStore((store) => store.doc);
   const state = useMatchStore((store) => store.state);
   const pendingCrease = useMatchStore((store) => store.pendingCrease);
@@ -134,8 +186,8 @@ function LiveScoring({ onScore }: { onScore: (action: ScoreAction) => void }) {
   return (
     <View style={styles.block}>
       {batters.required ? (
-        <View style={styles.picker}>
-          <Text style={styles.prompt}>{batters.end === "non_striker" ? "New non-striker" : "New striker"}</Text>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+          <Text style={[styles.prompt, { color: colors.cream }]}>{batters.end === "non_striker" ? "New non-striker" : "New striker"}</Text>
           {batters.forced ? (
             <Tap label="Last batter continues" tone="amber" onPress={() => { if (batters.forced) setPendingCrease(batters.forced); }} selected={pendingCrease !== null} />
           ) : (
@@ -158,8 +210,8 @@ function LiveScoring({ onScore }: { onScore: (action: ScoreAction) => void }) {
         </View>
       ) : null}
       {bowlers.required ? (
-        <View style={styles.picker}>
-          <Text style={styles.prompt}>End of the over. New bowler.</Text>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+          <Text style={[styles.prompt, { color: colors.cream }]}>End of the over. New bowler.</Text>
           {bowlers.options.map((player) => (
             <Tap key={player.id} label={player.name} tone="amber" selected={pendingBowlerId === player.id} onPress={() => setPendingBowler(player.id)} />
           ))}
@@ -200,6 +252,7 @@ function ChaseForm({
   bowlingId: string;
   onStart: (start: InningsStart) => Promise<void>;
 }) {
+  const { colors } = useTheme();
   const striker = useMatchStore((store) => store.pendingCrease?.strikerId ?? batters[0]?.id ?? null);
   const nonStriker = useMatchStore((store) => store.pendingCrease?.nonStrikerId ?? batters.find((player) => player.id !== striker)?.id ?? null);
   const bowler = useMatchStore((store) => store.pendingBowlerId ?? bowlers[0]?.id ?? null);
@@ -207,10 +260,10 @@ function ChaseForm({
   const setPendingBowler = useMatchStore((store) => store.setPendingBowler);
 
   return (
-    <View style={styles.block}>
-      <Text style={styles.result}>Target {target}</Text>
-      <Text style={styles.prompt}>Innings 2 openers</Text>
-      <Text style={styles.muted}>Striker</Text>
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+      <Text style={[styles.result, { color: colors.amber }]}>Target {target}</Text>
+      <Text style={[styles.prompt, { color: colors.cream }]}>Innings 2 openers</Text>
+      <Text style={[styles.muted, { color: colors.muted }]}>Striker</Text>
       {batters.map((player) => (
         <Tap
           key={`s-${player.id}`}
@@ -219,7 +272,7 @@ function ChaseForm({
           onPress={() => setPendingCrease({ strikerId: player.id, nonStrikerId: nonStriker === player.id ? null : nonStriker })}
         />
       ))}
-      <Text style={styles.muted}>Non-striker</Text>
+      <Text style={[styles.muted, { color: colors.muted }]}>Non-striker</Text>
       {batters.filter((player) => player.id !== striker).map((player) => (
         <Tap
           key={`n-${player.id}`}
@@ -232,7 +285,7 @@ function ChaseForm({
           }}
         />
       ))}
-      <Text style={styles.muted}>Opening bowler</Text>
+      <Text style={[styles.muted, { color: colors.muted }]}>Opening bowler</Text>
       {bowlers.map((player) => (
         <Tap key={`b-${player.id}`} label={player.name} tone="amber" selected={bowler === player.id} onPress={() => setPendingBowler(player.id)} />
       ))}
@@ -313,32 +366,46 @@ function partnershipFigures(innings: InningsView): string {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 16 },
+  page: { padding: 16 },
+  container: { gap: 14 },
+  desktopGrid: { flexDirection: "row", gap: 16, alignItems: "flex-start" },
+  desktopLeft: { flex: 1.2 },
+  desktopRight: { flex: 1, gap: 12 },
+  mobileStack: { gap: 14 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   nav: { flexDirection: "row", gap: 8 },
   navButton: {
     flex: 1,
     minHeight: hit,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
   },
-  navLabel: { color: colors.cream, fontSize: 16, fontWeight: "700" },
+  navLabel: { fontSize: 15, fontWeight: "700" },
+  card: { padding: 16, borderRadius: 12, borderWidth: 1, gap: 10 },
   block: { gap: 10 },
-  teams: { color: colors.muted, fontSize: 16 },
-  score: { color: colors.cream, fontSize: 64, fontWeight: "800", lineHeight: 72 },
-  otherScore: { color: colors.muted, fontSize: 22, fontWeight: "700" },
-  overs: { color: colors.amber, fontSize: 22, fontWeight: "700" },
-  rates: { color: colors.cream, fontSize: 16 },
-  tokens: { color: colors.amber, fontSize: 20, fontWeight: "700" },
-  crease: { gap: 4 },
-  striker: { color: colors.amber, fontSize: 18, fontWeight: "800" },
-  player: { color: colors.cream, fontSize: 18 },
-  prompt: { color: colors.cream, fontSize: 18, fontWeight: "800" },
-  picker: { gap: 8 },
-  result: { color: colors.amber, fontSize: 32, fontWeight: "800" },
-  muted: { color: colors.muted, fontSize: 16 },
-  error: { color: colors.clay, fontSize: 16 },
+  teams: { fontSize: 14, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  score: { fontSize: 48, fontWeight: "800", lineHeight: 54 },
+  otherScore: { fontSize: 20, fontWeight: "700" },
+  overs: { fontSize: 20, fontWeight: "700" },
+  rates: { fontSize: 15, fontWeight: "700" },
+  pipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  pip: {
+    minWidth: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pipText: { fontSize: 13, fontWeight: "800" },
+  crease: { gap: 5, borderTopWidth: 1, paddingTop: 10, marginTop: 4 },
+  striker: { fontSize: 16, fontWeight: "800" },
+  player: { fontSize: 15 },
+  prompt: { fontSize: 17, fontWeight: "800" },
+  result: { fontSize: 26, fontWeight: "800" },
+  muted: { fontSize: 15 },
+  error: { fontSize: 15 },
 });

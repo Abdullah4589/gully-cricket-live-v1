@@ -23,7 +23,7 @@ from app.display import (
     toss_line,
 )
 from app.errors import ApiError
-from app.persist import load_by_slug, scorecard
+from app.persist import load_snapshot_by_slug, scorecard
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
@@ -77,11 +77,10 @@ async def match_socket(websocket: WebSocket, slug: str) -> None:
     try:
         maker = websocket.app.state.sessionmaker
         async with maker() as session:
-            loaded = await load_by_slug(session, slug)
-            if loaded is None:
+            state = await load_snapshot_by_slug(session, slug)
+            if state is None:
                 await websocket.close(code=1008)
                 return
-            state = loaded.engine.state()
         await websocket.send_json({"type": "snapshot", "state": state})
         await _pump(websocket, subscription)
     finally:
@@ -93,10 +92,10 @@ async def _public_state(request: Request, slug: str) -> dict[str, object]:
         raise ApiError("not_found")
     maker = request.app.state.sessionmaker
     async with maker() as session:
-        loaded = await load_by_slug(session, slug)
-        if loaded is None:
+        state = await load_snapshot_by_slug(session, slug)
+        if state is None:
             raise ApiError("not_found")
-        return loaded.engine.state()
+        return state
 
 
 async def _pump(websocket: WebSocket, subscription: Subscription) -> None:

@@ -9,10 +9,12 @@ import { battingTeamId, createMatch } from "../engine";
 import type { InningsStart, Player, Setup, TossDecision } from "../engine";
 import { newId } from "../ids";
 import { kickFlush } from "../sync/kick";
-import { colors, hit } from "../theme";
+import { hit, useResponsive, useTheme } from "../theme";
 
 export default function NewMatchScreen() {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const { isDesktop, maxWidth } = useResponsive();
   const [teamAId] = useState(newId);
   const [teamBId] = useState(newId);
   const [teamA, setTeamA] = useState("");
@@ -130,54 +132,55 @@ export default function NewMatchScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 28 }]} keyboardShouldPersistTaps="handled">
-        <Field label="Team A" testID="team-a-name" value={teamA} onChangeText={setTeamA} placeholder="North End" />
-        <PlayerAdd
-          inputId="player-a-input"
-          addId="player-a-add"
-          value={draftA}
-          onChangeText={setDraftA}
-          onAdd={() => addPlayer("a")}
-          players={playersA}
-        />
-        <Field label="Team B" testID="team-b-name" value={teamB} onChangeText={setTeamB} placeholder="South End" />
-        <PlayerAdd
-          inputId="player-b-input"
-          addId="player-b-add"
-          value={draftB}
-          onChangeText={setDraftB}
-          onAdd={() => addPlayer("b")}
-          players={playersB}
-        />
-        <View style={styles.row}>
-          <Field label="Overs" testID="overs" value={overs} onChangeText={setOvers} keyboard="number-pad" />
-          <Field label="Wide" testID="wide-runs" value={wideRuns} onChangeText={setWideRuns} keyboard="number-pad" />
-          <Field label="No-ball" testID="noball-runs" value={noBallRuns} onChangeText={setNoBallRuns} keyboard="number-pad" />
+      <ScrollView
+        contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 28, alignItems: isDesktop ? "center" : "stretch" }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={[styles.container, isDesktop && { maxWidth: Math.min(760, maxWidth), width: "100%" }]}>
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+            <Text style={[styles.section, { color: colors.cream }]}>Squads</Text>
+            <Field label="Team A" testID="team-a-name" value={teamA} onChangeText={setTeamA} placeholder="North End" />
+            <PlayerAdd inputId="player-a-input" addId="player-a-add" value={draftA} onChangeText={setDraftA} onAdd={() => addPlayer("a")} players={playersA} />
+            <Field label="Team B" testID="team-b-name" value={teamB} onChangeText={setTeamB} placeholder="South End" />
+            <PlayerAdd inputId="player-b-input" addId="player-b-add" value={draftB} onChangeText={setDraftB} onAdd={() => addPlayer("b")} players={playersB} />
+          </View>
+
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+            <Text style={[styles.section, { color: colors.cream }]}>Format & Rules</Text>
+            <View style={styles.row}>
+              <Field label="Overs" testID="overs" value={overs} onChangeText={setOvers} keyboard="number-pad" />
+              <Field label="Wide" testID="wide-runs" value={wideRuns} onChangeText={setWideRuns} keyboard="number-pad" />
+              <Field label="No-ball" testID="noball-runs" value={noBallRuns} onChangeText={setNoBallRuns} keyboard="number-pad" />
+            </View>
+            <Tap
+              label={lastMan ? "Last man stands: on" : "Last man stands: off"}
+              testID="last-man"
+              tone={lastMan ? "amber" : "ghost"}
+              onPress={() => setLastMan((value) => !value)}
+            />
+          </View>
+
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
+            <Text style={[styles.section, { color: colors.cream }]}>Toss & Openers</Text>
+            <View style={styles.row}>
+              <Tap label={teamA.trim() || "Team A"} tone="cream" selected={tossWinner === teamAId} onPress={() => setTossWinner(teamAId)} />
+              <Tap label={teamB.trim() || "Team B"} tone="cream" selected={tossWinner === teamBId} onPress={() => setTossWinner(teamBId)} />
+            </View>
+            <View style={styles.row}>
+              <Tap label="Bat" tone="amber" selected={decision === "bat"} onPress={() => setDecision("bat")} />
+              <Tap label="Bowl" tone="amber" selected={decision === "bowl"} onPress={() => setDecision("bowl")} />
+            </View>
+            <Text style={[styles.hint, { color: colors.muted }]}>Striker</Text>
+            <ChipRow players={batters} selected={striker} onPick={setStrikerId} />
+            <Text style={[styles.hint, { color: colors.muted }]}>Non-striker</Text>
+            <ChipRow players={batters.filter((player) => player.id !== striker)} selected={nonStriker} onPick={setNonStrikerId} />
+            <Text style={[styles.hint, { color: colors.muted }]}>Opening bowler</Text>
+            <ChipRow players={bowlers} selected={bowler} onPick={setBowlerId} />
+          </View>
+
+          {error ? <Text style={[styles.error, { color: colors.clay }]}>{error}</Text> : null}
+          <Tap label={saving ? "Starting…" : "Start match"} testID="start-match" tone="amber" disabled={saving} onPress={() => void start()} />
         </View>
-        <Tap
-          label={lastMan ? "Last man stands: on" : "Last man stands: off"}
-          testID="last-man"
-          tone={lastMan ? "amber" : "ghost"}
-          onPress={() => setLastMan((value) => !value)}
-        />
-        <Text style={styles.section}>Toss</Text>
-        <View style={styles.row}>
-          <Tap label={teamA.trim() || "Team A"} tone="cream" selected={tossWinner === teamAId} onPress={() => setTossWinner(teamAId)} />
-          <Tap label={teamB.trim() || "Team B"} tone="cream" selected={tossWinner === teamBId} onPress={() => setTossWinner(teamBId)} />
-        </View>
-        <View style={styles.row}>
-          <Tap label="Bat" tone="amber" selected={decision === "bat"} onPress={() => setDecision("bat")} />
-          <Tap label="Bowl" tone="amber" selected={decision === "bowl"} onPress={() => setDecision("bowl")} />
-        </View>
-        <Text style={styles.section}>Innings 1</Text>
-        <Text style={styles.hint}>Striker</Text>
-        <ChipRow players={batters} selected={striker} onPick={setStrikerId} />
-        <Text style={styles.hint}>Non-striker</Text>
-        <ChipRow players={batters.filter((player) => player.id !== striker)} selected={nonStriker} onPick={setNonStrikerId} />
-        <Text style={styles.hint}>Opening bowler</Text>
-        <ChipRow players={bowlers} selected={bowler} onPick={setBowlerId} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Tap label={saving ? "Starting…" : "Start match"} testID="start-match" tone="amber" disabled={saving} onPress={() => void start()} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -224,9 +227,10 @@ function Field({
   testID?: string;
   keyboard?: "default" | "number-pad";
 }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.field}>
-      <Text style={styles.hint}>{label}</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>{label}</Text>
       <TextInput
         testID={testID}
         accessibilityLabel={label}
@@ -235,7 +239,7 @@ function Field({
         placeholder={placeholder}
         placeholderTextColor={colors.muted}
         keyboardType={keyboard}
-        style={styles.input}
+        style={[styles.input, { backgroundColor: colors.surfaceAlt, color: colors.cream, borderColor: colors.line }]}
       />
     </View>
   );
@@ -256,6 +260,7 @@ function PlayerAdd({
   onAdd: () => void;
   players: Player[];
 }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.players}>
       <View style={styles.row}>
@@ -266,22 +271,23 @@ function PlayerAdd({
           onChangeText={onChangeText}
           placeholder="Player name"
           placeholderTextColor={colors.muted}
-          style={[styles.input, styles.playerInput]}
+          style={[styles.input, styles.playerInput, { backgroundColor: colors.surfaceAlt, color: colors.cream, borderColor: colors.line }]}
           onSubmitEditing={onAdd}
         />
         <Tap label="Add" testID={addId} tone="amber" onPress={onAdd} />
       </View>
-      <Text style={styles.names}>{players.length === 0 ? "Nobody added yet." : players.map((player) => player.name).join(", ")}</Text>
+      <Text style={[styles.names, { color: colors.cream }]}>{players.length === 0 ? "Nobody added yet." : players.map((player) => player.name).join(", ")}</Text>
     </View>
   );
 }
 
 function ChipRow({ players, selected, onPick }: { players: Player[]; selected: string | null; onPick: (id: string) => void }) {
+  const { colors } = useTheme();
   if (players.length === 0) {
-    return <Text style={styles.hint}>Add players first.</Text>;
+    return <Text style={[styles.hint, { color: colors.muted }]}>Add players first.</Text>;
   }
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, styles.wrap]}>
       {players.map((player) => (
         <Tap key={player.id} label={player.name} tone="cream" selected={player.id === selected} onPress={() => onPick(player.id)} />
       ))}
@@ -291,21 +297,23 @@ function ChipRow({ players, selected, onPick }: { players: Player[]; selected: s
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  page: { padding: 16, gap: 12 },
+  page: { padding: 16 },
+  container: { gap: 14 },
+  card: { padding: 16, borderRadius: 12, borderWidth: 1, gap: 10 },
   field: { flex: 1, gap: 6 },
-  hint: { color: colors.muted, fontSize: 14 },
-  section: { color: colors.cream, fontSize: 20, fontWeight: "800", marginTop: 8 },
+  hint: { fontSize: 13, fontWeight: "600" },
+  section: { fontSize: 18, fontWeight: "800" },
   input: {
     minHeight: hit,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    color: colors.cream,
+    borderRadius: 10,
+    borderWidth: 1,
     paddingHorizontal: 14,
-    fontSize: 17,
+    fontSize: 16,
   },
   playerInput: { flex: 1 },
   row: { flexDirection: "row", gap: 8 },
+  wrap: { flexWrap: "wrap" },
   players: { gap: 6 },
-  names: { color: colors.cream, fontSize: 16 },
-  error: { color: colors.clay, fontSize: 16 },
+  names: { fontSize: 15 },
+  error: { fontSize: 15 },
 });

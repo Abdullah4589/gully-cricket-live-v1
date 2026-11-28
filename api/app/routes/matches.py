@@ -97,7 +97,9 @@ async def get_match(
             raise ApiError("not_found")
         _require_token(request.headers.get("authorization"), loaded.match.scorer_token_hash)
         state = loaded.engine.state()
-    return _state_response(state)
+        voided_uuids = [ball.client_uuid for ball in loaded.engine.balls if ball.voided]
+    headers = {"X-Voided-Client-Uuids": ",".join(voided_uuids)} if voided_uuids else {}
+    return JSONResponse(status_code=200, content=state, headers=headers)
 
 
 @router.post("/matches/{match_id}/innings")
@@ -117,6 +119,9 @@ async def start_innings(
         except ScoringError as exc:
             raise ApiError(exc.code) from exc
         await insert_innings(session, loaded, body, state)
+        slug = loaded.match.public_slug
+    hub: BroadcastHub = request.app.state.hub
+    await hub.publish(slug, {"type": "snapshot", "state": state})
     return _state_response(state)
 
 
