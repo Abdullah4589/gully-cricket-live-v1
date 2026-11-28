@@ -232,6 +232,14 @@ class InningsState:
         return row
 
 
+def max_overs_per_bowler(overs: int) -> int:
+    """Maximum overs a single bowler can bowl in a match of `overs` overs.
+
+    <= 5 overs -> 1 over max; 10 overs -> 2 overs max; 50 overs -> 10 overs max.
+    """
+    return max(1, overs // 5)
+
+
 def resolve_rules(raw: Mapping[str, Any] | None) -> Rules:
     data = dict(raw or {})
     last_man = data["last_man_stands"] if "last_man_stands" in data else True
@@ -896,6 +904,10 @@ class Engine:
             raise ScoringError("opening_bowler_required")
         if sim.needs_new_bowler and bowler_id == sim.bowler_id:
             raise ScoringError("same_bowler_consecutive_overs")
+        assert inn.bowling is not None
+        bowler_row = next((row for row in inn.bowling if row.player_id == bowler_id), None)
+        if bowler_row is not None and bowler_row.legal >= max_overs_per_bowler(self.overs) * 6:
+            raise ScoringError("bowler_over_limit")
 
         if extra_type == "wide" and runs_bat != 0:
             raise ScoringError("wide_with_bat_runs")

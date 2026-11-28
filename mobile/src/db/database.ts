@@ -445,6 +445,8 @@ function setupPayload(doc: MatchDocument): Setup {
       id: team.id,
       name: team.name,
       players: team.players.map((player) => ({ id: player.id, name: player.name })),
+      ...(team.captain_id ? { captain_id: team.captain_id } : {}),
+      ...(team.wicket_keeper_id ? { wicket_keeper_id: team.wicket_keeper_id } : {}),
     })),
     toss_winner_team_id: doc.tossWinnerTeamId,
     toss_decision: doc.tossDecision,

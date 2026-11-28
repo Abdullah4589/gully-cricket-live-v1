@@ -219,6 +219,9 @@ function explain(error: unknown): string {
     if (error.code === "innings_lineup") {
       return "That lineup does not match the toss.";
     }
+    if (error.code === "bowler_over_limit") {
+      return "That bowler has finished their maximum overs.";
+    }
     return error.code;
   }
   return "The book did not take that.";

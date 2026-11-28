@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Tap } from "../components/Tap";
 import { createAndStart, readDefaults } from "../db/database";
-import { battingTeamId, createMatch } from "../engine";
+import { MAX_PLAYERS_PER_TEAM, battingTeamId, createMatch, maxOversPerBowler } from "../engine";
 import type { InningsStart, Player, Setup, TossDecision } from "../engine";
 import { newId } from "../ids";
 import { kickFlush } from "../sync/kick";
@@ -21,6 +21,10 @@ export default function NewMatchScreen() {
   const [teamB, setTeamB] = useState("");
   const [playersA, setPlayersA] = useState<Player[]>([]);
   const [playersB, setPlayersB] = useState<Player[]>([]);
+  const [captainA, setCaptainA] = useState<string | null>(null);
+  const [keeperA, setKeeperA] = useState<string | null>(null);
+  const [captainB, setCaptainB] = useState<string | null>(null);
+  const [keeperB, setKeeperB] = useState<string | null>(null);
   const [draftA, setDraftA] = useState("");
   const [draftB, setDraftB] = useState("");
   const [overs, setOvers] = useState("5");
@@ -58,12 +62,14 @@ export default function NewMatchScreen() {
       return null;
     }
     try {
-      const doc = createMatch(draftSetup(teamAId, teamBId, teamA, teamB, playersA, playersB, 1, 1, 1, lastMan, tossWinner, decision));
+      const doc = createMatch(
+        draftSetup(teamAId, teamBId, teamA, teamB, playersA, playersB, captainA, keeperA, captainB, keeperB, 1, 1, 1, lastMan, tossWinner, decision),
+      );
       return battingTeamId(doc, 1);
     } catch {
       return null;
     }
-  }, [decision, lastMan, playersA, playersB, teamA, teamAId, teamB, teamBId, tossWinner]);
+  }, [captainA, captainB, decision, keeperA, keeperB, lastMan, playersA, playersB, teamA, teamAId, teamB, teamBId, tossWinner]);
 
   const batters = battingId === teamBId ? playersB : playersA;
   const bowlers = battingId === teamBId ? playersA : playersB;
@@ -73,11 +79,20 @@ export default function NewMatchScreen() {
     : (batters.find((player) => player.id !== striker)?.id ?? null);
   const bowler = bowlers.some((player) => player.id === bowlerId) ? bowlerId : (bowlers[0]?.id ?? null);
 
+  const parsedOvers = Number(overs);
+  const bowlerCap = Number.isInteger(parsedOvers) && parsedOvers >= 1 ? maxOversPerBowler(parsedOvers) : null;
+
   function addPlayer(side: "a" | "b") {
     const name = (side === "a" ? draftA : draftB).trim();
     if (name.length === 0) {
       return;
     }
+    const list = side === "a" ? playersA : playersB;
+    if (list.length >= MAX_PLAYERS_PER_TEAM) {
+      setError(`A team can have at most ${MAX_PLAYERS_PER_TEAM} players.`);
+      return;
+    }
+    setError(null);
     const player = { id: newId(), name };
     if (side === "a") {
       setPlayersA((current) => [...current, player]);
@@ -100,6 +115,14 @@ export default function NewMatchScreen() {
       setError("Add at least two players to each side.");
       return;
     }
+    if (playersA.length > MAX_PLAYERS_PER_TEAM || playersB.length > MAX_PLAYERS_PER_TEAM) {
+      setError(`Each team can have at most ${MAX_PLAYERS_PER_TEAM} players.`);
+      return;
+    }
+    if (!captainA || !keeperA || !captainB || !keeperB) {
+      setError("Select one captain and one wicket-keeper for each team.");
+      return;
+    }
     if (!Number.isInteger(oversNum) || oversNum < 1 || !Number.isInteger(wideNum) || wideNum < 1 || !Number.isInteger(noBallNum) || noBallNum < 1) {
       setError("Overs, wides, and no-balls have to be whole numbers above zero.");
       return;
@@ -109,7 +132,24 @@ export default function NewMatchScreen() {
       return;
     }
     const bowlingId = battingId === teamAId ? teamBId : teamAId;
-    const setup: Setup = draftSetup(teamAId, teamBId, teamA.trim(), teamB.trim(), playersA, playersB, oversNum, wideNum, noBallNum, lastMan, tossWinner, decision);
+    const setup: Setup = draftSetup(
+      teamAId,
+      teamBId,
+      teamA.trim(),
+      teamB.trim(),
+      playersA,
+      playersB,
+      captainA,
+      keeperA,
+      captainB,
+      keeperB,
+      oversNum,
+      wideNum,
+      noBallNum,
+      lastMan,
+      tossWinner,
+      decision,
+    );
     const startBody: InningsStart = {
       innings_number: 1,
       batting_team_id: battingId,
@@ -138,11 +178,33 @@ export default function NewMatchScreen() {
       >
         <View style={[styles.container, isDesktop && { maxWidth: Math.min(760, maxWidth), width: "100%" }]}>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
-            <Text style={[styles.section, { color: colors.cream }]}>Squads</Text>
-            <Field label="Team A" testID="team-a-name" value={teamA} onChangeText={setTeamA} placeholder="North End" />
-            <PlayerAdd inputId="player-a-input" addId="player-a-add" value={draftA} onChangeText={setDraftA} onAdd={() => addPlayer("a")} players={playersA} />
-            <Field label="Team B" testID="team-b-name" value={teamB} onChangeText={setTeamB} placeholder="South End" />
-            <PlayerAdd inputId="player-b-input" addId="player-b-add" value={draftB} onChangeText={setDraftB} onAdd={() => addPlayer("b")} players={playersB} />
+            <Text style={[styles.section, { color: colors.cream }]}>Squads (max {MAX_PLAYERS_PER_TEAM} players each)</Text>
+            <Field label={`Team A (${playersA.length}/${MAX_PLAYERS_PER_TEAM})`} testID="team-a-name" value={teamA} onChangeText={setTeamA} placeholder="North End" />
+            <PlayerAdd
+              inputId="player-a-input"
+              addId="player-a-add"
+              value={draftA}
+              onChangeText={setDraftA}
+              onAdd={() => addPlayer("a")}
+              players={playersA}
+              captainId={captainA}
+              keeperId={keeperA}
+              onPickCaptain={setCaptainA}
+              onPickKeeper={setKeeperA}
+            />
+            <Field label={`Team B (${playersB.length}/${MAX_PLAYERS_PER_TEAM})`} testID="team-b-name" value={teamB} onChangeText={setTeamB} placeholder="South End" />
+            <PlayerAdd
+              inputId="player-b-input"
+              addId="player-b-add"
+              value={draftB}
+              onChangeText={setDraftB}
+              onAdd={() => addPlayer("b")}
+              players={playersB}
+              captainId={captainB}
+              keeperId={keeperB}
+              onPickCaptain={setCaptainB}
+              onPickKeeper={setKeeperB}
+            />
           </View>
 
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
@@ -152,6 +214,11 @@ export default function NewMatchScreen() {
               <Field label="Wide" testID="wide-runs" value={wideRuns} onChangeText={setWideRuns} keyboard="number-pad" />
               <Field label="No-ball" testID="noball-runs" value={noBallRuns} onChangeText={setNoBallRuns} keyboard="number-pad" />
             </View>
+            {bowlerCap !== null ? (
+              <Text style={[styles.hint, { color: colors.amber }]}>
+                Bowler quota: max {bowlerCap} {bowlerCap === 1 ? "over" : "overs"} per bowler (≤5 ov: 1 · 10 ov: 2 · 50 ov: 10)
+              </Text>
+            ) : null}
             <Tap
               label={lastMan ? "Last man stands: on" : "Last man stands: off"}
               testID="last-man"
@@ -193,6 +260,10 @@ function draftSetup(
   teamB: string,
   playersA: Player[],
   playersB: Player[],
+  captainA: string | null,
+  keeperA: string | null,
+  captainB: string | null,
+  keeperB: string | null,
   overs: number,
   wideRuns: number,
   noBallRuns: number,
@@ -204,8 +275,20 @@ function draftSetup(
     overs,
     rules: { wide_runs: wideRuns, no_ball_runs: noBallRuns, last_man_stands: lastMan },
     teams: [
-      { id: teamAId, name: teamA || "Team A", players: playersA },
-      { id: teamBId, name: teamB || "Team B", players: playersB },
+      {
+        id: teamAId,
+        name: teamA || "Team A",
+        players: playersA,
+        ...(captainA ? { captain_id: captainA } : {}),
+        ...(keeperA ? { wicket_keeper_id: keeperA } : {}),
+      },
+      {
+        id: teamBId,
+        name: teamB || "Team B",
+        players: playersB,
+        ...(captainB ? { captain_id: captainB } : {}),
+        ...(keeperB ? { wicket_keeper_id: keeperB } : {}),
+      },
     ],
     toss_winner_team_id: tossWinner,
     toss_decision: decision,
@@ -252,6 +335,10 @@ function PlayerAdd({
   onChangeText,
   onAdd,
   players,
+  captainId,
+  keeperId,
+  onPickCaptain,
+  onPickKeeper,
 }: {
   inputId: string;
   addId: string;
@@ -259,8 +346,13 @@ function PlayerAdd({
   onChangeText: (value: string) => void;
   onAdd: () => void;
   players: Player[];
+  captainId: string | null;
+  keeperId: string | null;
+  onPickCaptain: (id: string) => void;
+  onPickKeeper: (id: string) => void;
 }) {
   const { colors } = useTheme();
+  const full = players.length >= MAX_PLAYERS_PER_TEAM;
   return (
     <View style={styles.players}>
       <View style={styles.row}>
@@ -269,14 +361,34 @@ function PlayerAdd({
           accessibilityLabel="Player name"
           value={value}
           onChangeText={onChangeText}
-          placeholder="Player name"
+          placeholder={full ? "Squad full (11/11)" : "Player name"}
           placeholderTextColor={colors.muted}
+          editable={!full}
           style={[styles.input, styles.playerInput, { backgroundColor: colors.surfaceAlt, color: colors.cream, borderColor: colors.line }]}
           onSubmitEditing={onAdd}
         />
-        <Tap label="Add" testID={addId} tone="amber" onPress={onAdd} />
+        <Tap label="Add" testID={addId} tone="amber" disabled={full} onPress={onAdd} />
       </View>
-      <Text style={[styles.names, { color: colors.cream }]}>{players.length === 0 ? "Nobody added yet." : players.map((player) => player.name).join(", ")}</Text>
+      <Text style={[styles.names, { color: colors.cream }]}>
+        {players.length === 0
+          ? "Nobody added yet."
+          : players
+              .map((player) => {
+                const tags: string[] = [];
+                if (player.id === captainId) tags.push("C");
+                if (player.id === keeperId) tags.push("WK");
+                return tags.length > 0 ? `${player.name} (${tags.join("/")})` : player.name;
+              })
+              .join(", ")}
+      </Text>
+      {players.length > 0 ? (
+        <View style={styles.roleBlock}>
+          <Text style={[styles.hint, { color: colors.muted }]}>Captain (C) — required</Text>
+          <ChipRow players={players} selected={captainId} onPick={onPickCaptain} />
+          <Text style={[styles.hint, { color: colors.muted }]}>Wicket-Keeper (WK) — required</Text>
+          <ChipRow players={players} selected={keeperId} onPick={onPickKeeper} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -313,7 +425,8 @@ const styles = StyleSheet.create({
   playerInput: { flex: 1 },
   row: { flexDirection: "row", gap: 8 },
   wrap: { flexWrap: "wrap" },
-  players: { gap: 6 },
+  players: { gap: 8 },
+  roleBlock: { gap: 6, marginTop: 2 },
   names: { fontSize: 15 },
   error: { fontSize: 15 },
 });

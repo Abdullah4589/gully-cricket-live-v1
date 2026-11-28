@@ -1,6 +1,7 @@
 export { ScoringError, isScoringError } from "./errors";
 export type { ErrorCode } from "./errors";
 export {
+  MAX_PLAYERS_PER_TEAM,
   activeInnings,
   appendBall,
   ballEvent,
@@ -10,6 +11,7 @@ export {
   bowlerOptions,
   createMatch,
   deriveState,
+  maxOversPerBowler,
   peekUndoUuid,
   resolveRules,
   startInnings,

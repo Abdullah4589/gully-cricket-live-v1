@@ -82,6 +82,12 @@ interface LiveInnings {
   overTrack: Map<string, OverBowler>;
 }
 
+export const MAX_PLAYERS_PER_TEAM = 11;
+
+export function maxOversPerBowler(overs: number): number {
+  return Math.max(1, Math.floor(overs / 5));
+}
+
 export function resolveRules(rules: Partial<Rules> | undefined): Rules {
   return {
     wide_runs: rules?.wide_runs ?? 1,
@@ -98,6 +104,8 @@ export function createMatch(setup: Setup): MatchDocument {
       id: team.id,
       name: team.name,
       players: team.players.map((player) => ({ id: player.id, name: player.name })),
+      ...(team.captain_id ? { captain_id: team.captain_id } : {}),
+      ...(team.wicket_keeper_id ? { wicket_keeper_id: team.wicket_keeper_id } : {}),
     })),
     tossWinnerTeamId: setup.toss_winner_team_id,
     tossDecision: setup.toss_decision,
@@ -206,6 +214,11 @@ export function appendBall(doc: MatchDocument, event: BallEvent): MatchDocument 
   }
   if (state.needs_new_bowler && event.bowler_id === state.bowler_id) {
     throw new ScoringError("same_bowler_consecutive_overs");
+  }
+  const bowlerRow = view.bowling.find((row) => row.player_id === event.bowler_id);
+  const bowlerLegal = bowlerRow ? bowlerRow.overs.overs * 6 + bowlerRow.overs.balls : 0;
+  if (bowlerLegal >= maxOversPerBowler(doc.overs) * 6) {
+    throw new ScoringError("bowler_over_limit");
   }
 
   if (event.extra_type === "wide" && event.runs_bat !== 0) {
@@ -430,7 +443,16 @@ export function bowlerOptions(doc: MatchDocument): BowlerOptions {
   if (!start) {
     return { required: false, barredId: null, options: [] };
   }
-  const options = teamById(doc, start.bowling_team_id).players.filter((player) => player.id !== state.bowler_id);
+  const view = state.innings.find((innings) => innings.innings_number === start.innings_number);
+  const maxLegal = maxOversPerBowler(doc.overs) * 6;
+  const maxedOut = new Set(
+    (view?.bowling ?? [])
+      .filter((row) => row.overs.overs * 6 + row.overs.balls >= maxLegal)
+      .map((row) => row.player_id),
+  );
+  const options = teamById(doc, start.bowling_team_id).players.filter(
+    (player) => player.id !== state.bowler_id && !maxedOut.has(player.id),
+  );
   return { required: true, barredId: state.bowler_id, options };
 }
 

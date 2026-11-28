@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScoringKeypad } from "../../../components/ScoringKeypad";
 import { Tap } from "../../../components/Tap";
-import { activeInnings, batterOptions, battingTeamId, bowlerOptions, formatEconomy, formatResult, formatStrikeRate, legalBalls, teamPlayers } from "../../../engine";
+import { activeInnings, batterOptions, battingTeamId, bowlerOptions, formatEconomy, formatResult, formatStrikeRate, legalBalls, maxOversPerBowler, teamPlayers } from "../../../engine";
 import type { InningsStart, InningsView, MatchDocument, Player } from "../../../engine";
 import type { ScoreAction } from "../../../score";
 import { useMatchStore } from "../../../store/match-store";
@@ -211,10 +211,16 @@ function LiveScoring({ onScore }: { onScore: (action: ScoreAction) => void }) {
       ) : null}
       {bowlers.required ? (
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.line }]}>
-          <Text style={[styles.prompt, { color: colors.cream }]}>End of the over. New bowler.</Text>
-          {bowlers.options.map((player) => (
-            <Tap key={player.id} label={player.name} tone="amber" selected={pendingBowlerId === player.id} onPress={() => setPendingBowler(player.id)} />
-          ))}
+          <Text style={[styles.prompt, { color: colors.cream }]}>
+            End of the over. New bowler (max {maxOversPerBowler(doc.overs)} {maxOversPerBowler(doc.overs) === 1 ? "over" : "overs"}/bowler).
+          </Text>
+          {bowlers.options.length === 0 ? (
+            <Text style={[styles.muted, { color: colors.clay }]}>No eligible bowlers left under the over limit.</Text>
+          ) : (
+            bowlers.options.map((player) => (
+              <Tap key={player.id} label={player.name} tone="amber" selected={pendingBowlerId === player.id} onPress={() => setPendingBowler(player.id)} />
+            ))
+          )}
         </View>
       ) : null}
       <ScoringKeypad onScore={onScore} disabled={!ready} />
