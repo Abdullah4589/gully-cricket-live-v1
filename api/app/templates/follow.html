@@ -187,6 +187,15 @@
       width: 8px; height: 8px; border-radius: 999px; background: var(--wicket); display: inline-block;
     }
     .team-fig { text-align: right; font-variant-numeric: tabular-nums; }
+    .score {
+      margin: 0.35rem 0 0.65rem;
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
     .team-score { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; }
     .team-overs { margin-left: 0.35rem; color: var(--muted); font-size: 0.88rem; }
     .rates {
@@ -373,6 +382,11 @@
         <span class="status-pill">{{ state.status | replace('_', ' ') }}<span id="live" class="live"></span></span>
       </div>
       <h1 class="sr-only">{{ state.teams[0].name }} vs {{ state.teams[1].name }}</h1>
+      {% if latest %}
+        <p class="score">{{ latest.runs }}/{{ latest.wickets }}</p>
+      {% else %}
+        <p class="score">–</p>
+      {% endif %}
       <div class="team-strip">
         {% for team in state.teams %}
           {% set team_inn = namespace(value=none) %}

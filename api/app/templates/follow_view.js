@@ -218,10 +218,15 @@ function boardHtml(state) {
   const result = resultText(state);
   const statusLabel = state.status.replaceAll("_", " ");
 
+  const scoreHero = latest
+    ? '<p class="score">' + latest.runs + "/" + latest.wickets + "</p>"
+    : '<p class="score">–</p>';
+
   const hero = '<section class="card hero">' +
     '<div class="hero-top"><span class="kicker">Gully Cricket · ' + state.overs + ' overs</span>' +
     '<span class="status-pill">' + esc(statusLabel) + '<span id="live" class="live"></span></span></div>' +
     '<h1 class="sr-only">' + esc(state.teams[0].name) + ' vs ' + esc(state.teams[1].name) + '</h1>' +
+    scoreHero +
     '<div class="team-strip">' + teamBannerRows(state) + '</div>' +
     (bits.length ? '<p class="rates">' + esc(bits.join(" · ")) + '</p>' : "") +
     (result ? '<p class="result">' + esc(result) + '</p>' : "") +
