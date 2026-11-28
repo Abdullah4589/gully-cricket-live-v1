@@ -2,7 +2,7 @@
 
 A real-time cricket scorer and live match center built for local and tape-ball matches. The scorer taps deliveries on a phone or desktop browser, SQLite keeps the book offline if connectivity drops, and anyone with the follow link watches an ESPNcricinfo-inspired live scoreboard update over WebSockets—no accounts required.
 
-![Gully Cricket Live — ESPNcricinfo-inspired responsive follow page and Expo scorer app with 4-mode theme switcher](docs/demo.gif)
+![Gully Cricket Live — ESPNcricinfo-inspired responsive follow page and Expo scorer app with 4-mode theme switcher](docs/demo-v2.gif)
 
 ---
 
